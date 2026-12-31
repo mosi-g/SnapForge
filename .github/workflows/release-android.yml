@@ -132,6 +132,6 @@ jobs:
           TAG="v$V"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "SnapForge $V" \
-              --notes "SnapForge $V — clean-room Persian RTL link downloader built with Kotlin and Jetpack Compose. Paste or share a link, inspect it, then save video (1080p/720p/480p), audio (MP3/M4A/OPUS), best/smallest quality, or subtitles only. Powered by yt-dlp and FFmpeg through youtubedl-android (GPL-3.0). Multi-arch APKs: arm64-v8a, armeabi-v7a, x86, x86_64 and universal. Download only content you have the right to save."
+              --notes "SnapForge $V — clean-room Persian RTL downloader built with Kotlin and Jetpack Compose. Site tabs (Search, YouTube, Music, More, Subs), local channel subscriptions, exact format picker (video+audio, video-only merged with best audio, audio-only) with quick presets as fallback, and a persistent sequential download queue with progress, ETA, cancel and retry. Powered by yt-dlp and FFmpeg through youtubedl-android (GPL-3.0). Multi-arch APKs: arm64-v8a, armeabi-v7a, x86, x86_64 and universal. Download only content you have the right to save."
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/* --clobber

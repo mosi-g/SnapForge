@@ -18,13 +18,14 @@
 - Network access is only used by yt-dlp for metadata and downloads.
 - `usesCleartextTraffic="false"`, backups disabled.
 - Links accepted only when they start with `http://` or `https://`.
-- Local history/theme stored in SharedPreferences; no accounts or cloud.
+- Queue, subscriptions, history and theme are stored locally in
+  SharedPreferences; no accounts, sync or cloud.
 - Release signing happens only in the checkout-free `sign-and-publish`
   job; the build job has read-only token and never sees the keystore.
 
 ## Build/release checks
 
-- JVM unit tests cover format selection (`FormatSpecTest`).
+- JVM unit tests cover preset and exact format selection (`FormatSpecTest`).
 - Five APKs per variant: arm64-v8a, armeabi-v7a, x86, x86_64, universal.
 - Per-ABI version code offsets prevent install collisions.
 - `extractNativeLibs=true` and `useLegacyPackaging=true` are required
@@ -37,4 +38,8 @@
   users can update the yt-dlp engine from Settings.
 - Saves only to the public `Downloads/SnapForge` folder; no custom output
   directory picker yet.
+- Search tabs rely on yt-dlp extractors (YouTube, YouTube Music,
+  SoundCloud, Dailymotion); other sites work via pasted/shared links.
+- Subscriptions are a local follow list with latest-video fetching, not
+  a logged-in feed with notifications.
 - Users are responsible for respecting copyright and site terms.

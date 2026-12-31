@@ -85,9 +85,10 @@ fun HomeScreen(
             }
         }
 
-        state.currentDownload?.let { item ->
-            ActiveDownloadBanner(item, state.activeDownloads.size, onOpenDownloads)
-        } ?: if (state.activeDownloads.isNotEmpty()) {
+        val currentDownload = state.currentDownload
+        if (currentDownload != null) {
+            ActiveDownloadBanner(currentDownload, state.activeDownloads.size, onOpenDownloads)
+        } else if (state.activeDownloads.isNotEmpty()) {
             QueuedBanner(state.activeDownloads.size, onOpenDownloads)
         }
 

@@ -14,20 +14,30 @@ save it to `Downloads/SnapForge`.
 
 ## Features
 
-- Paste from clipboard or receive links via Android's share sheet.
-- Fetch title, uploader, duration and thumbnail before downloading.
-- Download presets:
-  - Video: 1080p, 720p, 480p (capped height, merged to MP4)
-  - Audio: MP3, M4A, OPUS
-  - Best quality, smallest file, subtitles only (SRT, English/Persian)
+- **Site tabs** on the home screen: Search (links + YouTube search),
+  YouTube, Music (YouTube Music songs), More (SoundCloud, Dailymotion,
+  plus any other site by pasted/shared link) and Subs.
+- **Local channel subscriptions**: follow a channel from any search
+  result or add a channel URL / `@handle`, then browse its latest videos
+  from the Subs tab. No account or sync.
+- Paste from clipboard or receive links via Android's share sheet; a
+  shared link opens the format picker automatically.
+- **Exact format picker**: fetch title, uploader, duration and thumbnail,
+  then pick a concrete yt-dlp format (video + audio, video-only merged
+  with best audio, or audio-only) with resolution, FPS, container,
+  codecs, approximate size and format ID. Filters for All / Video /
+  Audio. Falls back to quick presets when a site exposes no format list.
+- Download presets as quick fallbacks: 1080p/720p/480p video, MP3/M4A/OPUS
+  audio, best quality, smallest file, subtitles only (SRT, English/Persian).
 - Optional full-playlist download.
-- Live progress, ETA and cancel button.
+- **Persistent download queue**: add several items, processed one at a
+  time, with per-item progress, ETA, cancel, remove and retry. Queued
+  items resume after an app restart; finished items move to Downloaded.
 - Local download history (open file, delete item, clear all).
 - Settings: light/dark/system theme, engine version and one-tap
   yt-dlp engine update.
-- Share a link from any app straight into SnapForge.
 - No accounts, no analytics, no ads, no tracking. Only local
-  SharedPreferences for history and theme.
+  SharedPreferences for queue, subscriptions, history and theme.
 
 ## Permissions
 
@@ -38,14 +48,18 @@ save it to `Downloads/SnapForge`.
 ## Architecture
 
 - `MainActivity` — edge-to-edge Compose host, share-intent handling.
-- `engine/FormatSpec` — pure mapping from UI presets to yt-dlp options
-  (unit-tested on the JVM).
+- `engine/FormatSpec` — pure mapping from exact formats and presets to
+  yt-dlp options (unit-tested on the JVM).
+- `engine/SearchEngine` — yt-dlp flat-playlist searches for the site
+  tabs, channel listings, and JSON parsing.
 - `engine/DownloadEngine` — idempotent initialization of the bundled
   Python/yt-dlp/FFmpeg payloads, engine version and updates.
-- `ui/MainViewModel` — state machine for fetch, download, history,
-  theme and engine update.
-- `data/HistoryStore` — JSON history in SharedPreferences.
-- `ui/App.kt`, `ui/Theme.kt` — Persian RTL Material 3 screens and theme.
+- `data/HistoryStore`, `QueueStore`, `SubscriptionStore` — JSON
+  persistence in SharedPreferences.
+- `ui/MainViewModel` — state machine for site search, subscriptions,
+  format sheet, sequential queue worker, history, theme and engine.
+- `ui/HomeScreen`, `FormatSheet`, `DownloadsScreen`, `SettingsScreen`,
+  `ui/App.kt` — Persian RTL Material 3 screens and navigation.
 
 ## Android build
 
@@ -83,13 +97,16 @@ GPL-3.0. See `LICENSE`. Third-party components:
 ## فارسی
 
 **SnapForge** یک دانلودر لینک متن‌باز با مجوز GPL-3.0 و رابط فارسی
-راست‌چین است. لینک را بچسبانید یا از برنامه‌های دیگر اشتراک بگذارید،
-عنوان و تصویر بندانگشتی را ببینید، فرمت را انتخاب کنید (ویدیو
-۱۰۸۰p/۷۲۰p/۴۸۰p، صدای MP3/M4A/OPUS، بهترین کیفیت، کم‌حجم‌ترین یا
-فقط زیرنویس) و فایل را در `Downloads/SnapForge` ذخیره کنید. امکان
-دانلود پلی‌لیست، نمایش پیشرفت و زمان باقی‌مانده، لغو دانلود، تاریخچه
-محلی و به‌روزرسانی موتور yt-dlp وجود دارد. بدون تبلیغات، تحلیل‌گر یا
-حساب کاربری.
+راست‌چین است. در تب‌های جستجو، یوتیوب، موسیقی، بیشتر و اشتراک‌ها
+جستجو کنید یا کانال‌ها را دنبال کنید؛ لینک را بچسبانید یا از
+برنامه‌های دیگر اشتراک بگذارید. عنوان و تصویر بندانگشتی را ببینید،
+فرمت دقیق (ویدیو + صدا، ویدیو با بهترین صدا یا فقط صدا با کیفیت،
+کدک، حجم تقریبی و شناسه فرمت) یا یکی از پیش‌تنظیم‌ها (۱۰۸۰p/۷۲۰p/۴۸۰p،
+MP3/M4A/OPUS، بهترین کیفیت، کم‌حجم‌ترین یا فقط زیرنویس) را انتخاب
+کنید و به صف دانلود متوالی اضافه کنید. صف پس از بستن برنامه ادامه
+پیدا می‌کند و هر مورد پیشرفت، زمان باقی‌مانده، لغو و تلاش دوباره دارد.
+امکان دانلود پلی‌لیست، تاریخچه محلی، باز کردن فایل‌ها و به‌روزرسانی
+موتور yt-dlp وجود دارد. بدون تبلیغات، تحلیل‌گر یا حساب کاربری.
 
 این پروژه یک بازنویسی تمیز (clean-room) با Kotlin و Jetpack Compose
 است و هیچ کدی از اپلیکیشن اختصاصی SnapTube در آن استفاده نشده است.
