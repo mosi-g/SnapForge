@@ -1,7 +1,5 @@
 package com.mosi.snapforge.engine
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.yausername.youtubedl_android.mapper.VideoInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,22 +91,54 @@ class FormatSpecTest {
 
     @Test
     fun exactFormatsAreClassifiedSortedAndGivenSelectors() {
-        val info = ObjectMapper().readValue(
-            """
-            {
-              "title": "Demo",
-              "formats": [
-                {"format_id":"137","ext":"mp4","height":1080,"width":1920,"fps":30,"vcodec":"avc1.640028","acodec":"none","filesize":50000000,"tbr":4000},
-                {"format_id":"22","ext":"mp4","height":720,"width":1280,"fps":30,"vcodec":"avc1.64001F","acodec":"mp4a.40.2","filesize":20000000,"tbr":1500},
-                {"format_id":"140","ext":"m4a","vcodec":"none","acodec":"mp4a.40.2","abr":128,"filesize":3000000},
-                {"format_id":"251","ext":"webm","vcodec":"none","acodec":"opus","abr":160,"filesize":3500000}
-              ]
-            }
-            """.trimIndent(),
-            VideoInfo::class.java,
+        val formats = FormatSpec.exactFormats(
+            listOf(
+                FormatSpec.RawFormat(
+                    formatId = "137",
+                    ext = "mp4",
+                    width = 1920,
+                    height = 1080,
+                    fps = 30,
+                    vcodec = "avc1.640028",
+                    acodec = "none",
+                    fileSize = 50_000_000,
+                    tbr = 4000,
+                ),
+                FormatSpec.RawFormat(
+                    formatId = "22",
+                    ext = "mp4",
+                    width = 1280,
+                    height = 720,
+                    fps = 30,
+                    vcodec = "avc1.64001F",
+                    acodec = "mp4a.40.2",
+                    fileSize = 20_000_000,
+                    tbr = 1500,
+                ),
+                FormatSpec.RawFormat(
+                    formatId = "140",
+                    ext = "m4a",
+                    vcodec = "none",
+                    acodec = "mp4a.40.2",
+                    abr = 128,
+                    fileSize = 3_000_000,
+                ),
+                FormatSpec.RawFormat(
+                    formatId = "251",
+                    ext = "webm",
+                    vcodec = "none",
+                    acodec = "opus",
+                    abr = 160,
+                    fileSize = 3_500_000,
+                ),
+                FormatSpec.RawFormat(
+                    formatId = "sb0",
+                    ext = "mhtml",
+                    vcodec = "none",
+                    acodec = "none",
+                ),
+            )
         )
-
-        val formats = FormatSpec.exactFormats(info)
         assertEquals(4, formats.size)
         assertEquals("22", formats.first().formatId)
 

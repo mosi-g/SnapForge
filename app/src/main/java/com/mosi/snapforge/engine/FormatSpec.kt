@@ -132,13 +132,49 @@ object FormatSpec {
      * exact rows. Video-with-audio formats come first, then video-only
      * (which get merged with the best audio), then audio-only formats.
      */
-    fun exactFormats(info: VideoInfo): List<ExactFormat> {
+    fun exactFormats(info: VideoInfo): List<ExactFormat> =
+        exactFormats(
+            info.formats.orEmpty().map { format ->
+                RawFormat(
+                    formatId = format.formatId,
+                    ext = format.ext,
+                    width = format.width,
+                    height = format.height,
+                    fps = format.fps,
+                    vcodec = format.vcodec,
+                    acodec = format.acodec,
+                    fileSize = format.fileSize,
+                    fileSizeApproximate = format.fileSizeApproximate,
+                    tbr = format.tbr,
+                    abr = format.abr,
+                    formatNote = format.formatNote,
+                )
+            }
+        )
+
+    /** Plain format data used by [exactFormats] so the mapping is unit-testable. */
+    data class RawFormat(
+        val formatId: String?,
+        val ext: String?,
+        val width: Int = 0,
+        val height: Int = 0,
+        val fps: Int = 0,
+        val vcodec: String? = null,
+        val acodec: String? = null,
+        val fileSize: Long = 0,
+        val fileSizeApproximate: Long = 0,
+        val tbr: Int = 0,
+        val abr: Int = 0,
+        val formatNote: String? = null,
+    )
+
+    fun exactFormats(rawFormats: List<RawFormat>): List<ExactFormat> {
         val videoWithAudio = ArrayList<ExactFormat>()
         val videoOnly = ArrayList<ExactFormat>()
         val audioOnly = ArrayList<ExactFormat>()
         val seen = HashSet<String>()
 
-        info.formats.orEmpty().forEach { format ->
+        rawFormats.forEach { format ->
             val id = format.formatId?.trim().orEmpty()
             if (id.isEmpty() || id.startsWith("sb") || !seen.add(id)) return@forEach
             val ext = format.ext?.trim()?.lowercase(Locale.US).orEmpty().ifBlank { "bin" }
