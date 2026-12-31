@@ -3,6 +3,7 @@ package com.mosi.snapforge.data
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class HistoryItem(
     val id: String,
@@ -12,6 +13,7 @@ data class HistoryItem(
     val thumbnail: String? = null,
     val path: String? = null,
     val timestamp: Long,
+    val sizeBytes: Long = 0,
 )
 
 /** Local-only download history stored as JSON in SharedPreferences. */
@@ -41,6 +43,12 @@ class HistoryStore(context: Context) {
                             path = if (o.isNull("path")) null
                             else o.optString("path").takeIf { it.isNotBlank() },
                             timestamp = o.optLong("timestamp"),
+                            sizeBytes = o.optLong("sizeBytes", 0L).let { stored ->
+                                if (stored > 0L) stored else {
+                                    val filePath = if (o.isNull("path")) null else o.optString("path")
+                                    filePath?.let { path -> File(path).takeIf { it.exists() }?.length() } ?: 0L
+                                }
+                            },
                         )
                     )
                 }
@@ -56,6 +64,13 @@ class HistoryStore(context: Context) {
 
     fun remove(id: String): List<HistoryItem> {
         val next = load().filterNot { it.id == id }
+        save(next)
+        return next
+    }
+
+    fun removeMany(ids: Set<String>): List<HistoryItem> {
+        if (ids.isEmpty()) return load()
+        val next = load().filterNot { it.id in ids }
         save(next)
         return next
     }
@@ -77,6 +92,7 @@ class HistoryStore(context: Context) {
                     put("thumbnail", item.thumbnail ?: JSONObject.NULL)
                     put("path", item.path ?: JSONObject.NULL)
                     put("timestamp", item.timestamp)
+                    put("sizeBytes", item.sizeBytes)
                 }
             )
         }

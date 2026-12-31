@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -60,6 +59,10 @@ data class DownloadUiState(
     val statusMessage: String? = null,
     val error: String? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val rememberChoice: Boolean = true,
+    val lastMediaType: String? = null,
+    val lastFormatId: String? = null,
+    val lastPresetKey: String? = null,
 ) {
     val activeDownloads: List<QueueItem>
         get() = queue.filter { it.status == QueueStatus.QUEUED || it.status == QueueStatus.DOWNLOADING }
@@ -97,6 +100,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             queue = initialQueue,
             subscriptions = subscriptionStore.load(),
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME, null)),
+            rememberChoice = prefs.getBoolean(KEY_REMEMBER_CHOICE, true),
+            lastMediaType = prefs.getString(KEY_LAST_MEDIA_TYPE, null),
+            lastFormatId = prefs.getString(KEY_LAST_FORMAT_ID, null),
+            lastPresetKey = prefs.getString(KEY_LAST_PRESET_KEY, null),
         )
     )
     val uiState: StateFlow<DownloadUiState> = _uiState.asStateFlow()
@@ -496,6 +503,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Format sheet -> queue
     // ---------------------------------------------------------------------
 
+    fun setRememberChoice(value: Boolean) {
+        prefs.edit().putBoolean(KEY_REMEMBER_CHOICE, value).apply()
+        _uiState.update { it.copy(rememberChoice = value) }
+    }
+
     fun enqueueSelection(selection: DownloadSelection) {
         val state = _uiState.value
         val url = state.infoUrl ?: state.info?.webpageUrl ?: state.info?.url ?: state.url
@@ -512,8 +524,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             selector = selection.formatSelector,
             audioOnly = selection.audioOnly,
             mergeOutputFormat = selection.mergeOutputFormat,
+            customFileName = selection.customFileName,
             playlist = state.playlist,
         )
+        var rememberedMedia = state.lastMediaType
+        var rememberedFormatId = state.lastFormatId
+        var rememberedPreset = state.lastPresetKey
+        if (state.rememberChoice) {
+            rememberedMedia = selection.mediaType
+                ?: if (selection.audioOnly) "audio" else "video"
+            rememberedFormatId = selection.formatId
+            rememberedPreset = selection.presetKey
+            val editor = prefs.edit().putString(KEY_LAST_MEDIA_TYPE, rememberedMedia)
+            if (!rememberedFormatId.isNullOrBlank()) {
+                editor.putString(KEY_LAST_FORMAT_ID, rememberedFormatId)
+            } else {
+                editor.remove(KEY_LAST_FORMAT_ID)
+            }
+            if (!rememberedPreset.isNullOrBlank()) {
+                editor.putString(KEY_LAST_PRESET_KEY, rememberedPreset)
+            } else {
+                editor.remove(KEY_LAST_PRESET_KEY)
+            }
+            editor.apply()
+        }
         mutateQueue(persist = true) { it + item }
         _uiState.update {
             it.copy(
@@ -521,6 +555,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 infoUrl = null,
                 statusMessage = "به صف دانلود اضافه شد: ${selection.label}",
                 error = null,
+                lastMediaType = rememberedMedia,
+                lastFormatId = rememberedFormatId,
+                lastPresetKey = rememberedPreset,
             )
         }
         queueSignal.trySend(Unit)
@@ -615,7 +652,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!dir.exists() && !dir.mkdirs()) {
                 throw IllegalStateException("ساخت پوشه دانلود ناموفق بود: ${dir.absolutePath}")
             }
-            val template = File(dir, "%(title)s [%(id)s].%(ext)s").absolutePath
+            val template = FormatSpec.outputTemplate(dir.absolutePath, active.customFileName, active.playlist)
             val selection = DownloadSelection(
                 label = active.formatLabel,
                 presetKey = active.presetKey,
@@ -666,6 +703,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 thumbnail = active.thumbnail,
                 path = outputPath,
                 timestamp = System.currentTimeMillis(),
+                sizeBytes = newFiles.firstOrNull()?.length() ?: 0L,
             )
             val history = historyStore.add(entry)
             mutateQueue(persist = true) { queue -> queue.filterNot { it.id == active.id } }
@@ -782,5 +820,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val PREFS = "snapforge_prefs"
         const val KEY_THEME = "theme_mode"
+        const val KEY_REMEMBER_CHOICE = "remember_choice"
+        const val KEY_LAST_MEDIA_TYPE = "last_media_type"
+        const val KEY_LAST_FORMAT_ID = "last_format_id"
+        const val KEY_LAST_PRESET_KEY = "last_preset_key"
     }
 }

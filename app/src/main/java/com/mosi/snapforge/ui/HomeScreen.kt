@@ -1,5 +1,7 @@
 package com.mosi.snapforge.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,23 +21,32 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,160 +64,360 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
 ) {
     val context = LocalContext.current
-    Column(
+    val isSubs = state.activeTab == SearchTab.SUBS
+    val showHero = state.activeTab == SearchTab.SEARCH &&
+        !state.hasSearched &&
+        state.searchResults.isEmpty() &&
+        !state.searching &&
+        !state.fetchingInfo &&
+        state.loadingResultId == null
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        HomeTabRow(active = state.activeTab, onSelect = vm::selectHomeTab)
+
+        if (showHero) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                HeroWallpaper(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .align(Alignment.TopCenter),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(116.dp))
+                    Text(
+                        text = "SnapForge",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 42.sp,
+                            lineHeight = 50.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    SnapSearchBar(
+                        value = state.url,
+                        onValueChange = vm::onUrlChange,
+                        hint = "جستجو برای دانلود",
+                        leadingIcon = if (extractUrl(state.url) != null) AppIcons.Link
+                        else AppIcons.DownloadTray,
+                        actionIcon = AppIcons.Search,
+                        actionDescription = "جستجو",
+                        actionEnabled = state.url.isNotBlank(),
+                        loading = state.fetchingInfo || state.searching,
+                        onAction = vm::submitHomeInput,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    PasteChip {
+                        readClipboard(context)?.let { text ->
+                            vm.onUrlChange(extractUrl(text) ?: text.trim())
+                        }
+                    }
+                    if (state.enginePreparing) EnginePreparingRow()
+                    Messages(state, vm)
+                    ActiveBanners(state, onOpenDownloads)
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp),
+            ) {
+                if (isSubs) {
+                    SubsControls(state, vm)
+                } else {
+                    SearchControls(state, vm, context)
+                }
+                Messages(state, vm)
+                ActiveBanners(state, onOpenDownloads)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    ResultsArea(state, vm)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTabRow(active: SearchTab, onSelect: (SearchTab) -> Unit) {
+    Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp),
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "SnapForge",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.ExtraBold,
+        SearchTab.entries.forEach { tab ->
+            val selected = active == tab
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSelect(tab) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = searchTabLabel(tab),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .width(24.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroWallpaper(modifier: Modifier = Modifier) {
+    val background = MaterialTheme.colorScheme.background
+    Box(
+        modifier = modifier.clip(
+            RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)
+        ),
+    ) {
+        WallTile(
+            AppIcons.Video, Color(0xFFDCEBFF), Color(0xFF5B8DEF),
+            Modifier.align(Alignment.TopStart).offset(x = 18.dp, y = 6.dp).size(78.dp), -12f,
         )
+        WallTile(
+            AppIcons.Music, Color(0xFFFFE0E8), Color(0xFFF27A9B),
+            Modifier.align(Alignment.TopCenter).offset(x = (-36).dp, y = 20.dp).size(84.dp), 8f,
+        )
+        WallTile(
+            AppIcons.Share, Color(0xFFDFF5E1), Color(0xFF4CAF50),
+            Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = 2.dp).size(76.dp), -8f,
+        )
+        WallTile(
+            AppIcons.Image, Color(0xFFECE3FF), Color(0xFF9C7BE8),
+            Modifier.align(Alignment.TopStart).offset(x = 96.dp, y = 86.dp).size(88.dp), 10f,
+        )
+        WallTile(
+            AppIcons.PlayArrow, Color(0xFFFFF3C4), Color(0xFFF5B800),
+            Modifier.align(Alignment.TopCenter).offset(x = 44.dp, y = 96.dp).size(80.dp), -6f,
+        )
+        WallTile(
+            AppIcons.Chat, Color(0xFFDDF4F4), Color(0xFF3FA9B5),
+            Modifier.align(Alignment.TopEnd).offset(x = (-92).dp, y = 92.dp).size(84.dp), 12f,
+        )
+        WallTile(
+            AppIcons.DownloadArrow, Color(0xFFFFE8D2), Color(0xFFF2994A),
+            Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 174.dp).size(82.dp), 8f,
+        )
+        WallTile(
+            AppIcons.Globe, Color(0xFFE3F2FD), Color(0xFF5B8DEF),
+            Modifier.align(Alignment.TopEnd).offset(x = (-28).dp, y = 178.dp).size(78.dp), -10f,
+        )
+        WallTile(
+            AppIcons.Lock, Color(0xFFF3E5F5), Color(0xFFAB6BC0),
+            Modifier.align(Alignment.TopCenter).offset(x = (-86).dp, y = 184.dp).size(74.dp), 6f,
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to background.copy(alpha = 0.10f),
+                        0.30f to background.copy(alpha = 0.35f),
+                        0.72f to background.copy(alpha = 0.94f),
+                        1f to background,
+                    )
+                ),
+        )
+    }
+}
+
+@Composable
+private fun WallTile(
+    icon: ImageVector,
+    container: Color,
+    tint: Color,
+    modifier: Modifier,
+    rotation: Float,
+) {
+    Box(
+        modifier = modifier
+            .graphicsLayer(rotationZ = rotation, alpha = 0.55f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(36.dp),
+        )
+    }
+}
+
+@Composable
+private fun SnapSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    leadingIcon: ImageVector,
+    actionIcon: ImageVector,
+    actionDescription: String,
+    actionEnabled: Boolean,
+    loading: Boolean,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                leadingIcon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { if (actionEnabled && !loading) onAction() },
+                    ),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            val active = actionEnabled || loading
+            Surface(
+                onClick = onAction,
+                enabled = actionEnabled && !loading,
+                shape = CircleShape,
+                color = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (active) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Icon(
+                            actionIcon,
+                            contentDescription = actionDescription,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PasteChip(onPaste: () -> Unit) {
+    SnapTextButton(
+        text = "چسباندن از کلیپ‌بورد",
+        onClick = onPaste,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun EnginePreparingRow() {
+    Row(
+        modifier = Modifier.padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
         Text(
-            "جستجو، بررسی لینک و دانلود ویدیو و صدا",
+            "آماده‌سازی موتور دانلود…",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun Messages(state: DownloadUiState, vm: MainViewModel) {
+    state.error?.let {
         Spacer(Modifier.height(8.dp))
+        MessageCard(it, isError = true, onDismiss = vm::clearMessages)
+    }
+    state.statusMessage?.let {
+        Spacer(Modifier.height(8.dp))
+        MessageCard(it, isError = false, onDismiss = vm::clearMessages)
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SearchTab.entries.forEach { tab ->
-                FilterChip(
-                    selected = state.activeTab == tab,
-                    onClick = { vm.selectHomeTab(tab) },
-                    label = { Text(searchTabLabel(tab)) },
-                )
-            }
-        }
-
-        val currentDownload = state.currentDownload
-        if (currentDownload != null) {
-            ActiveDownloadBanner(currentDownload, state.activeDownloads.size, onOpenDownloads)
-        } else if (state.activeDownloads.isNotEmpty()) {
-            QueuedBanner(state.activeDownloads.size, onOpenDownloads)
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        if (state.activeTab == SearchTab.SUBS) {
-            SubsControls(state, vm)
-        } else {
-            SearchControls(state, vm, context)
-        }
-
-        state.error?.let {
-            Spacer(Modifier.height(8.dp))
-            MessageCard(it, isError = true, onDismiss = vm::clearMessages)
-        }
-        state.statusMessage?.let {
-            Spacer(Modifier.height(8.dp))
-            MessageCard(it, isError = false, onDismiss = vm::clearMessages)
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(top = 10.dp),
-        ) {
-            val subsLoading = state.activeTab == SearchTab.SUBS && state.subscriptionLoading
-            when {
-                state.searching || subsLoading -> LoadingState(
-                    if (state.activeTab == SearchTab.SUBS) "در حال دریافت ویدیوهای کانال…"
-                    else "در حال جستجو…"
-                )
-
-                state.activeTab == SearchTab.SUBS && state.subscriptions.isEmpty() ->
-                    EmptyHomeState(
-                        icon = "📺",
-                        title = "اشتراک‌ها خالی است",
-                        hint = "لینک کانال یا @نام را بالا اضافه کن تا آخرین ویدیوهایش این‌جا نمایش داده شود.",
-                    )
-
-                state.searchResults.isEmpty() -> {
-                    if (state.hasSearched) {
-                        EmptyHomeState(
-                            icon = "🔎",
-                            title = "نتیجه‌ای پیدا نشد",
-                            hint = "عبارت دیگری را امتحان کن یا لینک مستقیم را بچسبان.",
-                        )
-                    } else {
-                        when (state.activeTab) {
-                            SearchTab.SEARCH -> EmptyHomeState(
-                                icon = "⬇️",
-                                title = "چیزی برای دانلود پیدا کن",
-                                hint = "لینک ویدیو را بچسبان یا یک عبارت جستجو کن؛ بعد فرمت دقیق را انتخاب کن.",
-                            )
-                            SearchTab.SUBS -> EmptyHomeState(
-                                icon = "📺",
-                                title = "ویدیویی برای نمایش نیست",
-                                hint = "کانال دیگری را انتخاب کن یا یک اشتراک جدید اضافه کن.",
-                            )
-                            else -> EmptyHomeState(
-                                icon = "🔍",
-                                title = "جستجو کن",
-                                hint = "عبارت مورد نظر را وارد کن و دکمه جستجو را بزن.",
-                            )
-                        }
-                    }
-                }
-
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "${faNum(state.searchResults.size)} نتیجه",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            state.searchPageTitle?.takeIf { it.isNotBlank() }?.let { title ->
-                                Text(
-                                    title,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 190.dp),
-                                )
-                            }
-                        }
-                    }
-                    items(state.searchResults, key = { it.url }) { result ->
-                        val subscribed = result.channelUrl != null &&
-                            state.subscriptions.any { it.url == result.channelUrl }
-                        SearchResultCard(
-                            result = result,
-                            loading = state.loadingResultId == result.id,
-                            subscribed = subscribed,
-                            onOpen = { vm.openResult(result) },
-                            onSubscribe = {
-                                vm.toggleSubscription(
-                                    result.channelUrl,
-                                    result.channelName ?: result.uploader,
-                                    result.thumbnail,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-        }
+@Composable
+private fun ActiveBanners(state: DownloadUiState, onOpenDownloads: () -> Unit) {
+    val current = state.currentDownload
+    when {
+        current != null -> ActiveDownloadBanner(current, state.activeDownloads.size, onOpenDownloads)
+        state.activeDownloads.isNotEmpty() -> QueuedBanner(state.activeDownloads.size, onOpenDownloads)
     }
 }
 
@@ -295,16 +507,24 @@ private fun SearchControls(
     context: android.content.Context,
 ) {
     val hasUrl = extractUrl(state.url) != null
-    OutlinedTextField(
+    val hint = when (state.activeTab) {
+        SearchTab.SEARCH -> "لینک ویدیو یا عبارت جستجو"
+        SearchTab.YOUTUBE -> "جستجو در یوتیوب"
+        SearchTab.MUSIC -> "جستجو در یوتیوب موزیک"
+        SearchTab.MORE -> "جستجو در ${moreSiteLabel(state.moreSite)}"
+        SearchTab.SUBS -> "لینک کانال یا @نام"
+    }
+    SnapSearchBar(
         value = state.url,
         onValueChange = vm::onUrlChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(inputLabel(state)) },
-        leadingIcon = { Text(if (hasUrl) "🔗" else "🔍", fontSize = 18.sp) },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        hint = hint,
+        leadingIcon = if (hasUrl) AppIcons.Link else AppIcons.Search,
+        actionIcon = if (hasUrl) AppIcons.DownloadArrow else AppIcons.Search,
+        actionDescription = if (hasUrl) "بررسی لینک" else "جستجو",
+        actionEnabled = state.url.isNotBlank() && !state.fetchingInfo && !state.searching,
+        loading = state.fetchingInfo || state.searching,
+        onAction = vm::submitHomeInput,
     )
-
     if (state.activeTab == SearchTab.MORE) {
         Spacer(Modifier.height(8.dp))
         Row(
@@ -314,10 +534,10 @@ private fun SearchControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MoreSite.entries.forEach { site ->
-                FilterChip(
+                SnapChip(
+                    label = moreSiteLabel(site),
                     selected = state.moreSite == site,
                     onClick = { vm.selectMoreSite(site) },
-                    label = { Text(moreSiteLabel(site)) },
                 )
             }
         }
@@ -328,54 +548,12 @@ private fun SearchControls(
             modifier = Modifier.padding(top = 4.dp),
         )
     }
-
-    Spacer(Modifier.height(8.dp))
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilledTonalButton(
-            onClick = {
-                val text = readClipboard(context)
-                if (text != null) {
-                    vm.onUrlChange(extractUrl(text) ?: text.trim())
-                }
-            },
-            shape = RoundedCornerShape(50),
-        ) {
-            Text("چسباندن")
-        }
-        Button(
-            onClick = vm::submitHomeInput,
-            enabled = state.url.isNotBlank() && !state.fetchingInfo && !state.searching,
-            shape = RoundedCornerShape(50),
-        ) {
-            if (state.fetchingInfo) {
-                InlineSpinner()
-                Spacer(Modifier.width(8.dp))
-                Text("بررسی لینک…")
-            } else if (state.searching) {
-                InlineSpinner()
-                Spacer(Modifier.width(8.dp))
-                Text("در حال جستجو…")
-            } else {
-                Text(if (hasUrl) "بررسی لینک" else "جستجو")
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PasteChip {
+            readClipboard(context)?.let { text ->
+                vm.onUrlChange(extractUrl(text) ?: text.trim())
             }
-        }
-    }
-
-    if (state.enginePreparing) {
-        Row(
-            modifier = Modifier.padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-            Text(
-                "آماده‌سازی موتور دانلود…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -383,39 +561,27 @@ private fun SearchControls(
 @Composable
 private fun SubsControls(state: DownloadUiState, vm: MainViewModel) {
     val context = LocalContext.current
-    OutlinedTextField(
+    SnapSearchBar(
         value = state.url,
         onValueChange = vm::onUrlChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("لینک کانال یا @نام") },
-        leadingIcon = { Text("📺", fontSize = 18.sp) },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        hint = "لینک کانال یا @نام",
+        leadingIcon = AppIcons.Subscriptions,
+        actionIcon = AppIcons.Add,
+        actionDescription = "افزودن کانال",
+        actionEnabled = state.url.isNotBlank() && !state.subscriptionLoading,
+        loading = state.subscriptionLoading,
+        onAction = { vm.addSubscription(state.url) },
     )
-    Spacer(Modifier.height(8.dp))
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilledTonalButton(
-            onClick = {
-                val text = readClipboard(context)
-                if (text != null) vm.onUrlChange(extractUrl(text) ?: text.trim())
-            },
-            shape = RoundedCornerShape(50),
-        ) {
-            Text("چسباندن")
-        }
-        Button(
-            onClick = { vm.addSubscription(state.url) },
-            enabled = state.url.isNotBlank() && !state.subscriptionLoading,
-            shape = RoundedCornerShape(50),
-        ) {
-            Text("افزودن کانال")
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PasteChip {
+            readClipboard(context)?.let { text ->
+                vm.onUrlChange(extractUrl(text) ?: text.trim())
+            }
         }
     }
     if (state.subscriptions.isNotEmpty()) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -423,17 +589,11 @@ private fun SubsControls(state: DownloadUiState, vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             state.subscriptions.forEach { sub ->
-                FilterChip(
+                SnapChip(
+                    label = sub.title,
                     selected = state.selectedSubscriptionId == sub.id,
                     onClick = { vm.selectSubscription(sub.id) },
-                    label = {
-                        Text(
-                            sub.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 160.dp),
-                        )
-                    },
+                    modifier = Modifier.widthIn(max = 190.dp),
                 )
             }
         }
@@ -451,23 +611,97 @@ private fun SubsControls(state: DownloadUiState, vm: MainViewModel) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { vm.removeSubscription(selected.id) }) {
-                    Text("حذف اشتراک")
-                }
+                SnapTextButton(
+                    text = "حذف اشتراک",
+                    onClick = { vm.removeSubscription(selected.id) },
+                )
             }
         }
     }
-    if (state.enginePreparing) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    if (state.enginePreparing) EnginePreparingRow()
+}
+
+@Composable
+private fun ResultsArea(state: DownloadUiState, vm: MainViewModel) {
+    val isSubs = state.activeTab == SearchTab.SUBS
+    val subsLoading = isSubs && state.subscriptionLoading
+    when {
+        state.fetchingInfo -> LoadingState("در حال بررسی لینک…")
+        state.searching || subsLoading -> LoadingState(
+            if (subsLoading) "در حال دریافت ویدیوهای کانال…" else "در حال جستجو…"
+        )
+
+        state.searchResults.isEmpty() -> {
+            when {
+                state.hasSearched -> EmptyHomeState(
+                    icon = AppIcons.Search,
+                    title = "نتیجه‌ای پیدا نشد",
+                    hint = "عبارت دیگری را امتحان کن یا لینک مستقیم را بچسبان.",
+                )
+                isSubs && state.subscriptions.isEmpty() -> EmptyHomeState(
+                    icon = AppIcons.Subscriptions,
+                    title = "اشتراک‌ها خالی است",
+                    hint = "لینک کانال یا @نام را بالا اضافه کن تا آخرین ویدیوهایش این‌جا نمایش داده شود.",
+                )
+                isSubs -> EmptyHomeState(
+                    icon = AppIcons.VideoLibrary,
+                    title = "ویدیویی برای نمایش نیست",
+                    hint = "کانال دیگری را انتخاب کن یا یک اشتراک جدید اضافه کن.",
+                )
+                else -> EmptyHomeState(
+                    icon = AppIcons.Search,
+                    title = "جستجو کن",
+                    hint = "عبارت مورد نظر را وارد کن و دکمه جستجو را بزن.",
+                )
+            }
+        }
+
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-            Text(
-                "آماده‌سازی موتور دانلود…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${faNum(state.searchResults.size)} نتیجه",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    state.searchPageTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 190.dp),
+                        )
+                    }
+                }
+            }
+            items(state.searchResults, key = { it.url }) { result ->
+                val subscribed = result.channelUrl != null &&
+                    state.subscriptions.any { it.url == result.channelUrl }
+                SearchResultCard(
+                    result = result,
+                    loading = state.loadingResultId == result.id,
+                    subscribed = subscribed,
+                    onOpen = { vm.openResult(result) },
+                    onSubscribe = {
+                        vm.toggleSubscription(
+                            result.channelUrl,
+                            result.channelName ?: result.uploader,
+                            result.thumbnail,
+                        )
+                    },
+                )
+            }
         }
     }
 }
@@ -494,10 +728,38 @@ private fun SearchResultCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                RemoteThumbnail(result.thumbnail, Modifier.width(118.dp).height(68.dp))
+            Box {
+                RemoteThumbnail(result.thumbnail, Modifier.width(124.dp).height(70.dp))
+                if (result.durationSeconds > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(5.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            faDigits(durationLabel(result.durationSeconds)),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
                 if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(26.dp),
+                            strokeWidth = 3.dp,
+                            color = Color.White,
+                        )
+                    }
                 }
             }
             Column(
@@ -519,42 +781,21 @@ private fun SearchResultCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (result.durationSeconds > 0) {
-                        Text(
-                            faDigits(durationLabel(result.durationSeconds)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (result.channelUrl != null) {
-                        TextButton(
+                if (result.channelUrl != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        SnapTextButton(
+                            text = if (subscribed) "دنبال می‌شود" else "＋ اشتراک",
                             onClick = onSubscribe,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) {
-                            Text(
-                                if (subscribed) "دنبال می‌شود" else "＋ اشتراک",
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        )
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun InlineSpinner() {
-    CircularProgressIndicator(
-        modifier = Modifier.size(16.dp),
-        strokeWidth = 2.dp,
-        color = MaterialTheme.colorScheme.onPrimary,
-    )
 }
 
 @Composable
@@ -575,7 +816,7 @@ private fun LoadingState(message: String) {
 }
 
 @Composable
-private fun EmptyHomeState(icon: String, title: String, hint: String) {
+private fun EmptyHomeState(icon: ImageVector, title: String, hint: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -583,8 +824,21 @@ private fun EmptyHomeState(icon: String, title: String, hint: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(icon, fontSize = 44.sp)
-        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -594,12 +848,4 @@ private fun EmptyHomeState(icon: String, title: String, hint: String) {
             textAlign = TextAlign.Center,
         )
     }
-}
-
-private fun inputLabel(state: DownloadUiState): String = when (state.activeTab) {
-    SearchTab.SEARCH -> "لینک ویدیو یا عبارت جستجو"
-    SearchTab.YOUTUBE -> "جستجو در یوتیوب"
-    SearchTab.MUSIC -> "جستجو در یوتیوب موزیک"
-    SearchTab.MORE -> "جستجو در ${moreSiteLabel(state.moreSite)}"
-    SearchTab.SUBS -> "لینک کانال یا @نام"
 }

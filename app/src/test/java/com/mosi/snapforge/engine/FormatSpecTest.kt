@@ -159,4 +159,38 @@ class FormatSpecTest {
         assertTrue(audio.audioOnly)
         assertEquals("140", formats.last().formatId)
     }
+
+    @Test
+    fun thumbnailPresetSkipsMediaAndConvertsPicture() {
+        val opts = FormatSpec.options(DownloadFormat.THUMBNAIL, template, playlist = false)
+        assertTrue(hasFlag(opts, "--skip-download"))
+        assertTrue(hasFlag(opts, "--write-thumbnail"))
+        assertEquals("jpg", optionValue(opts, "--convert-thumbnails"))
+        assertTrue(hasFlag(opts, "--no-playlist"))
+        assertEquals("thumbnail", DownloadFormat.fromKey("thumbnail").key)
+    }
+
+    @Test
+    fun customFileNameIsSanitizedAndEscapedForYtDlp() {
+        assertEquals(null, FormatSpec.cleanFileName(null))
+        assertEquals("my_video_", FormatSpec.cleanFileName("my:video?"))
+        assertEquals("100% done", FormatSpec.cleanFileName("100% done"))
+        assertEquals(null, FormatSpec.sanitizeFileName(null))
+        assertEquals(null, FormatSpec.sanitizeFileName("   "))
+        assertEquals(null, FormatSpec.sanitizeFileName("..."))
+        assertEquals("my_video_", FormatSpec.sanitizeFileName("my:video?"))
+        assertEquals("100%% done", FormatSpec.sanitizeFileName("100% done"))
+        assertEquals(
+            "/storage/emulated/0/Download/SnapForge/100%% done.%(ext)s",
+            FormatSpec.outputTemplate("/storage/emulated/0/Download/SnapForge/", "100% done", playlist = false),
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/SnapForge/%(title)s [%(id)s].%(ext)s",
+            FormatSpec.outputTemplate("/storage/emulated/0/Download/SnapForge", "custom", playlist = true),
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/SnapForge/%(title)s [%(id)s].%(ext)s",
+            FormatSpec.outputTemplate("/storage/emulated/0/Download/SnapForge", "   ", playlist = false),
+        )
+    }
 }

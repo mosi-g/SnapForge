@@ -26,6 +26,7 @@ data class QueueItem(
     val selector: String?,
     val audioOnly: Boolean,
     val mergeOutputFormat: String?,
+    val customFileName: String? = null,
     val playlist: Boolean,
     val status: QueueStatus = QueueStatus.QUEUED,
     val progress: Float = 0f,
@@ -60,6 +61,7 @@ class QueueStore(context: Context) {
                             selector = o.nullableString("selector"),
                             audioOnly = o.optBoolean("audioOnly", false),
                             mergeOutputFormat = o.nullableString("mergeOutputFormat"),
+                            customFileName = o.nullableString("customFileName"),
                             playlist = o.optBoolean("playlist", false),
                             status = QueueStatus.fromKey(o.optString("status")),
                             progress = o.optDouble("progress", 0.0).toFloat(),
@@ -88,6 +90,7 @@ class QueueStore(context: Context) {
                     put("selector", item.selector ?: JSONObject.NULL)
                     put("audioOnly", item.audioOnly)
                     put("mergeOutputFormat", item.mergeOutputFormat ?: JSONObject.NULL)
+                    put("customFileName", item.customFileName ?: JSONObject.NULL)
                     put("playlist", item.playlist)
                     put("status", item.status.key)
                     put("progress", item.progress.toDouble())

@@ -13,7 +13,8 @@ enum class DownloadFormat(val key: String) {
     AUDIO_OPUS("audio_opus"),
     BEST("best"),
     SMALLEST("smallest"),
-    SUBTITLES("subtitles");
+    SUBTITLES("subtitles"),
+    THUMBNAIL("thumbnail");
 
     companion object {
         fun fromKey(key: String?): DownloadFormat =
@@ -59,6 +60,9 @@ data class DownloadSelection(
     val formatSelector: String? = null,
     val audioOnly: Boolean = false,
     val mergeOutputFormat: String? = null,
+    val customFileName: String? = null,
+    val mediaType: String? = null,
+    val formatId: String? = null,
 )
 
 /**
@@ -98,6 +102,11 @@ object FormatSpec {
                 opts += FormatOption("--write-auto-subs")
                 opts += FormatOption("--sub-langs", "en.*,fa.*")
                 opts += FormatOption("--convert-subs", "srt")
+            }
+            DownloadFormat.THUMBNAIL -> {
+                opts += FormatOption("--skip-download")
+                opts += FormatOption("--write-thumbnail")
+                opts += FormatOption("--convert-thumbnails", "jpg")
             }
         }
         return opts
@@ -259,6 +268,45 @@ object FormatSpec {
         return videoWithAudio.sortedWith(videoOrder) +
             videoOnly.sortedWith(videoOrder) +
             audioOnly.sortedWith(audioOrder)
+    }
+
+    /**
+     * Output template passed to yt-dlp. A custom file name applies only to
+     * single-video downloads; playlists always use the title/id template.
+     */
+    fun outputTemplate(dirPath: String, customName: String?, playlist: Boolean): String {
+        val dir = dirPath.trimEnd('/')
+        if (playlist) return "$dir/%(title)s [%(id)s].%(ext)s"
+        val name = sanitizeFileName(customName)
+        return if (name == null) "$dir/%(title)s [%(id)s].%(ext)s"
+        else "$dir/$name.%(ext)s"
+    }
+
+    /**
+     * Strips path separators and characters Android rejects in file names.
+     * Literal percent signs are doubled because yt-dlp treats `%` as a
+     * template placeholder. Returns null when nothing usable is left.
+     */
+    fun sanitizeFileName(input: String?): String? =
+        cleanFileName(input)?.replace("%", "%%")
+
+    /**
+     * Human-readable version of [sanitizeFileName] without yt-dlp template
+     * escaping, used by the file-name editor dialog.
+     */
+    fun cleanFileName(input: String?): String? {
+        val raw = input?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        var base = raw
+            .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+            .trim()
+        if (base.isEmpty()) return null
+        if (base.length > 100) base = base.take(100).trim()
+        if (base.isEmpty()) return null
+        return base
     }
 
     private fun baseOptions(outputTemplate: String, playlist: Boolean): MutableList<FormatOption> {

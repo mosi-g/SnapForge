@@ -1,10 +1,13 @@
 package com.mosi.snapforge.ui
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.mosi.snapforge.data.HistoryItem
 import com.mosi.snapforge.data.ThemeMode
 import com.mosi.snapforge.engine.DownloadFormat
 import com.mosi.snapforge.engine.ExactFormat
@@ -40,6 +43,7 @@ fun formatLabel(format: DownloadFormat): String = when (format) {
     DownloadFormat.BEST -> "بهترین کیفیت"
     DownloadFormat.SMALLEST -> "کم‌حجم‌ترین"
     DownloadFormat.SUBTITLES -> "فقط زیرنویس"
+    DownloadFormat.THUMBNAIL -> "تصویر کاور (JPG)"
 }
 
 fun themeLabel(mode: ThemeMode): String = when (mode) {
@@ -101,7 +105,7 @@ fun exactFormatLabel(format: ExactFormat): String = when (format.kind) {
 
 fun exactFormatKindLabel(kind: FormatKind): String = when (kind) {
     FormatKind.VIDEO_WITH_AUDIO -> "ویدیو + صدا"
-    FormatKind.VIDEO_ONLY -> "ویدیو فقط (+ بهترین صدا)"
+    FormatKind.VIDEO_ONLY -> "ویدیو بدون صدا (ادغام با بهترین صدا)"
     FormatKind.AUDIO_ONLY -> "صدا"
 }
 
@@ -121,9 +125,59 @@ fun exactFormatDetail(format: ExactFormat): String {
     return parts.joinToString(" • ")
 }
 
+/** Compact secondary line for a format row (size is shown separately). */
+fun exactFormatInfo(format: ExactFormat): String {
+    val parts = ArrayList<String>()
+    parts += exactFormatKindLabel(format.kind)
+    if (format.kind != FormatKind.AUDIO_ONLY && format.width > 0 && format.height > 0) {
+        parts += "${faNum(format.width)}×${faNum(format.height)}"
+    }
+    if (format.kind == FormatKind.AUDIO_ONLY) {
+        format.audioCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
+    } else {
+        format.videoCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
+    }
+    if (format.bitrateKbps > 0) parts += "${faNum(format.bitrateKbps)}kbps"
+    format.note?.takeIf { it.isNotBlank() }?.let { parts += it }
+    return parts.joinToString(" • ")
+}
+
 fun historyFormatLabel(label: String): String {
     val preset = DownloadFormat.entries.firstOrNull { it.key == label }
     return if (preset != null) formatLabel(preset) else label.ifBlank { "دانلود" }
+}
+
+enum class HistoryKind { VIDEO, AUDIO, IMAGE, OTHER }
+
+fun historyKind(item: HistoryItem): HistoryKind = mediaKind(item.path, item.formatLabel)
+
+/** Classifies a download by file extension (when known) or format label. */
+fun mediaKind(path: String?, formatLabel: String): HistoryKind {
+    val ext = path?.substringAfterLast('.', "")?.lowercase(Locale.US).orEmpty()
+    val fromPath = when (ext) {
+        "mp4", "mkv", "webm", "m4v", "3gp", "flv", "mov" -> HistoryKind.VIDEO
+        "mp3", "m4a", "opus", "ogg", "wav", "flac", "aac" -> HistoryKind.AUDIO
+        "jpg", "jpeg", "png", "webp" -> HistoryKind.IMAGE
+        "srt", "vtt", "ass" -> HistoryKind.OTHER
+        else -> null
+    }
+    if (fromPath != null) return fromPath
+    val label = formatLabel.lowercase(Locale.US)
+    return when {
+        label.contains("صدا") || label.contains("audio") || label.contains("mp3") ||
+            label.contains("m4a") || label.contains("opus") -> HistoryKind.AUDIO
+        label.contains("تصویر") || label.contains("thumbnail") ||
+            label.contains("picture") -> HistoryKind.IMAGE
+        label.contains("زیرنویس") || label.contains("subtitle") -> HistoryKind.OTHER
+        else -> HistoryKind.VIDEO
+    }
+}
+
+fun historyKindLabel(kind: HistoryKind): String = when (kind) {
+    HistoryKind.VIDEO -> "ویدیو"
+    HistoryKind.AUDIO -> "صدا"
+    HistoryKind.IMAGE -> "تصویر"
+    HistoryKind.OTHER -> "فایل"
 }
 
 fun readClipboard(context: Context): String? {
@@ -155,11 +209,58 @@ fun openDownloadedFile(context: Context, path: String?) {
     }
 }
 
+fun shareDownloadedFile(context: Context, path: String?) {
+    if (path.isNullOrBlank()) return
+    val file = File(path)
+    if (!file.exists()) {
+        Toast.makeText(context, "فایل پیدا نشد؛ ممکن است حذف شده باشد.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType(mimeType(file.name))
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری فایل"))
+    }.onFailure {
+        Toast.makeText(context, "برنامه‌ای برای اشتراک‌گذاری این فایل پیدا نشد.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun copyText(context: Context, text: String, toast: String = "کپی شد.") {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    runCatching { cm.setPrimaryClip(ClipData.newPlainText("SnapForge", text)) }
+        .onSuccess { Toast.makeText(context, toast, Toast.LENGTH_SHORT).show() }
+}
+
+fun shareText(context: Context, text: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text)
+        context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری"))
+    }.onFailure {
+        Toast.makeText(context, "برنامه‌ای برای اشتراک‌گذاری پیدا نشد.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        Toast.makeText(context, "برنامه‌ای برای باز کردن لینک پیدا نشد.", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private fun mimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
-    "mp4", "m4v", "webm", "mkv" -> "video/*"
+    "mp4", "m4v", "webm", "mkv", "3gp", "mov", "flv" -> "video/*"
     "mp3" -> "audio/mpeg"
-    "m4a" -> "audio/mp4"
+    "m4a", "aac" -> "audio/mp4"
     "opus", "ogg" -> "audio/ogg"
+    "wav" -> "audio/wav"
+    "flac" -> "audio/flac"
+    "jpg", "jpeg", "png", "webp" -> "image/*"
     "srt" -> "application/x-subrip"
     "vtt" -> "text/vtt"
     else -> "*/*"
