@@ -13,6 +13,7 @@ import com.mosi.snapforge.data.ThemeMode
 import com.mosi.snapforge.ui.MainViewModel
 import com.mosi.snapforge.ui.SnapForgeApp
 import com.mosi.snapforge.ui.SnapForgeTheme
+import com.mosi.snapforge.ui.extractUrl
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -43,9 +44,7 @@ class MainActivity : ComponentActivity() {
     private fun handleShare(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        val url = Regex("https?://\\S+").find(text)?.value ?: text.trim()
-        if (url.startsWith("http://") || url.startsWith("https://")) {
-            viewModel.onUrlChange(url)
-        }
+        val url = extractUrl(text) ?: return
+        viewModel.onSharedLink(url)
     }
 }

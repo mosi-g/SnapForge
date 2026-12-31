@@ -1,5 +1,7 @@
 package com.mosi.snapforge.engine
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.yausername.youtubedl_android.mapper.VideoInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,5 +53,80 @@ class FormatSpecTest {
         assertEquals(DownloadFormat.VIDEO_720, DownloadFormat.fromKey("nope"))
         assertEquals(DownloadFormat.VIDEO_720, DownloadFormat.fromKey(null))
         assertEquals(DownloadFormat.AUDIO_M4A, DownloadFormat.fromKey("audio_m4a"))
+    }
+
+    @Test
+    fun exactFormatSelectionPassesSelectorAndMergeFormat() {
+        val selection = DownloadSelection(
+            label = "1080p • mp4 + بهترین صدا",
+            formatSelector = "137+bestaudio/137",
+            mergeOutputFormat = "mp4",
+        )
+        val opts = FormatSpec.optionsForSelection(selection, template, playlist = false)
+        assertEquals("137+bestaudio/137", optionValue(opts, "-f"))
+        assertEquals("mp4", optionValue(opts, "--merge-output-format"))
+        assertTrue(hasFlag(opts, "--no-playlist"))
+    }
+
+    @Test
+    fun exactAudioSelectionDoesNotForceMergeOrReencode() {
+        val selection = DownloadSelection(
+            label = "صدا m4a",
+            formatSelector = "140",
+            audioOnly = true,
+        )
+        val opts = FormatSpec.optionsForSelection(selection, template, playlist = true)
+        assertEquals("140", optionValue(opts, "-f"))
+        assertFalse(hasFlag(opts, "-x"))
+        assertEquals(null, optionValue(opts, "--merge-output-format"))
+        assertFalse(hasFlag(opts, "--no-playlist"))
+    }
+
+    @Test
+    fun presetSelectionFallsBackToPresetOptions() {
+        val selection = DownloadSelection(label = "ویدیو 720p", presetKey = "video_720")
+        val opts = FormatSpec.optionsForSelection(selection, template, playlist = true)
+        assertTrue(optionValue(opts, "-f").orEmpty().contains("height<=720"))
+        assertEquals("mp4", optionValue(opts, "--merge-output-format"))
+        assertFalse(hasFlag(opts, "--no-playlist"))
+    }
+
+    @Test
+    fun exactFormatsAreClassifiedSortedAndGivenSelectors() {
+        val info = ObjectMapper().readValue(
+            """
+            {
+              "title": "Demo",
+              "formats": [
+                {"format_id":"137","ext":"mp4","height":1080,"width":1920,"fps":30,"vcodec":"avc1.640028","acodec":"none","filesize":50000000,"tbr":4000},
+                {"format_id":"22","ext":"mp4","height":720,"width":1280,"fps":30,"vcodec":"avc1.64001F","acodec":"mp4a.40.2","filesize":20000000,"tbr":1500},
+                {"format_id":"140","ext":"m4a","vcodec":"none","acodec":"mp4a.40.2","abr":128,"filesize":3000000},
+                {"format_id":"251","ext":"webm","vcodec":"none","acodec":"opus","abr":160,"filesize":3500000}
+              ]
+            }
+            """.trimIndent(),
+            VideoInfo::class.java,
+        )
+
+        val formats = FormatSpec.exactFormats(info)
+        assertEquals(4, formats.size)
+        assertEquals("22", formats.first().formatId)
+
+        val both = formats.first { it.formatId == "22" }
+        assertEquals(FormatKind.VIDEO_WITH_AUDIO, both.kind)
+        assertEquals("22", both.selector)
+        assertEquals(null, both.mergeOutputFormat)
+
+        val videoOnly = formats.first { it.formatId == "137" }
+        assertEquals(FormatKind.VIDEO_ONLY, videoOnly.kind)
+        assertEquals("137+bestaudio/137", videoOnly.selector)
+        assertEquals("mp4", videoOnly.mergeOutputFormat)
+        assertFalse(videoOnly.audioOnly)
+
+        val audio = formats.first { it.formatId == "251" }
+        assertEquals(FormatKind.AUDIO_ONLY, audio.kind)
+        assertEquals("251", audio.selector)
+        assertTrue(audio.audioOnly)
+        assertEquals("140", formats.last().formatId)
     }
 }

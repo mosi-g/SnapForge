@@ -8,8 +8,9 @@ data class HistoryItem(
     val id: String,
     val title: String,
     val url: String,
-    val formatKey: String,
-    val path: String?,
+    val formatLabel: String,
+    val thumbnail: String? = null,
+    val path: String? = null,
     val timestamp: Long,
 )
 
@@ -32,7 +33,11 @@ class HistoryStore(context: Context) {
                             id = id,
                             title = o.optString("title"),
                             url = o.optString("url"),
-                            formatKey = o.optString("formatKey"),
+                            formatLabel = o.optString("formatLabel").ifBlank {
+                                o.optString("formatKey")
+                            },
+                            thumbnail = if (o.isNull("thumbnail")) null
+                            else o.optString("thumbnail").takeIf { it.isNotBlank() },
                             path = if (o.isNull("path")) null
                             else o.optString("path").takeIf { it.isNotBlank() },
                             timestamp = o.optLong("timestamp"),
@@ -68,7 +73,8 @@ class HistoryStore(context: Context) {
                     put("id", item.id)
                     put("title", item.title)
                     put("url", item.url)
-                    put("formatKey", item.formatKey)
+                    put("formatLabel", item.formatLabel)
+                    put("thumbnail", item.thumbnail ?: JSONObject.NULL)
                     put("path", item.path ?: JSONObject.NULL)
                     put("timestamp", item.timestamp)
                 }

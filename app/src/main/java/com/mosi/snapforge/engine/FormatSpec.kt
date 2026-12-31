@@ -1,6 +1,9 @@
 package com.mosi.snapforge.engine
 
-/** User-facing download presets shown on the Download tab. */
+import com.yausername.youtubedl_android.mapper.VideoInfo
+import java.util.Locale
+
+/** User-facing download presets kept as quick fallbacks. */
 enum class DownloadFormat(val key: String) {
     VIDEO_1080("video_1080"),
     VIDEO_720("video_720"),
@@ -21,9 +24,46 @@ enum class DownloadFormat(val key: String) {
 /** A single yt-dlp command-line option (flag or flag + argument). */
 data class FormatOption(val name: String, val value: String? = null)
 
+/** What kind of stream a format from yt-dlp contains. */
+enum class FormatKind {
+    VIDEO_WITH_AUDIO,
+    VIDEO_ONLY,
+    AUDIO_ONLY,
+}
+
 /**
- * Pure mapping from a [DownloadFormat] to the yt-dlp options used for
- * it. Kept free of Android types so it can be unit tested on the JVM.
+ * A concrete format from yt-dlp's format list that the user can pick
+ * from the exact format picker.
+ */
+data class ExactFormat(
+    val formatId: String,
+    val ext: String,
+    val width: Int,
+    val height: Int,
+    val fps: Int,
+    val videoCodec: String?,
+    val audioCodec: String?,
+    val sizeBytes: Long,
+    val bitrateKbps: Int,
+    val note: String?,
+    val kind: FormatKind,
+    val selector: String,
+    val audioOnly: Boolean,
+    val mergeOutputFormat: String?,
+)
+
+/** A complete download request chosen from the format sheet or a preset. */
+data class DownloadSelection(
+    val label: String,
+    val presetKey: String? = null,
+    val formatSelector: String? = null,
+    val audioOnly: Boolean = false,
+    val mergeOutputFormat: String? = null,
+)
+
+/**
+ * Pure mapping from a user selection to the yt-dlp options used for it.
+ * Kept free of Android types so it can be unit tested on the JVM.
  */
 object FormatSpec {
 
@@ -32,11 +72,7 @@ object FormatSpec {
         outputTemplate: String,
         playlist: Boolean,
     ): List<FormatOption> {
-        val opts = mutableListOf<FormatOption>()
-        opts += FormatOption("-o", outputTemplate)
-        opts += FormatOption("--newline")
-        opts += FormatOption("--no-mtime")
-        if (!playlist) opts += FormatOption("--no-playlist")
+        val opts = baseOptions(outputTemplate, playlist)
 
         when (format) {
             DownloadFormat.VIDEO_1080 -> addVideo(opts, 1080)
@@ -64,6 +100,137 @@ object FormatSpec {
                 opts += FormatOption("--convert-subs", "srt")
             }
         }
+        return opts
+    }
+
+    /**
+     * Options for an exact format picked from [exactFormats] or for a
+     * preset fallback stored in [DownloadSelection.presetKey].
+     */
+    fun optionsForSelection(
+        selection: DownloadSelection,
+        outputTemplate: String,
+        playlist: Boolean,
+    ): List<FormatOption> {
+        selection.presetKey?.takeIf { it.isNotBlank() }?.let { key ->
+            return options(DownloadFormat.fromKey(key), outputTemplate, playlist)
+        }
+
+        val opts = baseOptions(outputTemplate, playlist)
+        val selector = selection.formatSelector?.takeIf { it.isNotBlank() } ?: "best"
+        opts += FormatOption("-f", selector)
+        if (!selection.audioOnly) {
+            selection.mergeOutputFormat?.takeIf { it.isNotBlank() }?.let { merge ->
+                opts += FormatOption("--merge-output-format", merge)
+            }
+        }
+        return opts
+    }
+
+    /**
+     * Converts the raw yt-dlp format list into displayable/downloadable
+     * exact rows. Video-with-audio formats come first, then video-only
+     * (which get merged with the best audio), then audio-only formats.
+     */
+    fun exactFormats(info: VideoInfo): List<ExactFormat> {
+        val videoWithAudio = ArrayList<ExactFormat>()
+        val videoOnly = ArrayList<ExactFormat>()
+        val audioOnly = ArrayList<ExactFormat>()
+        val seen = HashSet<String>()
+
+        info.formats.orEmpty().forEach { format ->
+            val id = format.formatId?.trim().orEmpty()
+            if (id.isEmpty() || id.startsWith("sb") || !seen.add(id)) return@forEach
+            val ext = format.ext?.trim()?.lowercase(Locale.US).orEmpty().ifBlank { "bin" }
+            if (ext == "mhtml") return@forEach
+
+            val vcodec = format.vcodec?.trim()?.takeIf { it.isNotEmpty() && it != "none" }
+            val acodec = format.acodec?.trim()?.takeIf { it.isNotEmpty() && it != "none" }
+            val hasVideo = vcodec != null || format.height > 0 || format.width > 0
+            val hasAudio = acodec != null || format.abr > 0 || format.vcodec == "none"
+            if (!hasVideo && !hasAudio) return@forEach
+
+            val size = if (format.fileSize > 0) format.fileSize else format.fileSizeApproximate
+            val bitrate = if (hasVideo) format.tbr else if (format.abr > 0) format.abr else format.tbr
+
+            val exact = when {
+                hasVideo && hasAudio -> ExactFormat(
+                    formatId = id,
+                    ext = ext,
+                    width = format.width,
+                    height = format.height,
+                    fps = format.fps,
+                    videoCodec = vcodec,
+                    audioCodec = acodec,
+                    sizeBytes = size,
+                    bitrateKbps = bitrate,
+                    note = format.formatNote?.takeIf { it.isNotBlank() },
+                    kind = FormatKind.VIDEO_WITH_AUDIO,
+                    selector = id,
+                    audioOnly = false,
+                    mergeOutputFormat = null,
+                )
+
+                hasVideo -> ExactFormat(
+                    formatId = id,
+                    ext = ext,
+                    width = format.width,
+                    height = format.height,
+                    fps = format.fps,
+                    videoCodec = vcodec,
+                    audioCodec = null,
+                    sizeBytes = size,
+                    bitrateKbps = bitrate,
+                    note = format.formatNote?.takeIf { it.isNotBlank() },
+                    kind = FormatKind.VIDEO_ONLY,
+                    selector = "$id+bestaudio/$id",
+                    audioOnly = false,
+                    mergeOutputFormat = if (ext == "mp4") "mp4" else "mkv",
+                )
+
+                else -> ExactFormat(
+                    formatId = id,
+                    ext = ext,
+                    width = format.width,
+                    height = format.height,
+                    fps = format.fps,
+                    videoCodec = null,
+                    audioCodec = acodec,
+                    sizeBytes = size,
+                    bitrateKbps = bitrate,
+                    note = format.formatNote?.takeIf { it.isNotBlank() },
+                    kind = FormatKind.AUDIO_ONLY,
+                    selector = id,
+                    audioOnly = true,
+                    mergeOutputFormat = null,
+                )
+            }
+
+            when (exact.kind) {
+                FormatKind.VIDEO_WITH_AUDIO -> videoWithAudio += exact
+                FormatKind.VIDEO_ONLY -> videoOnly += exact
+                FormatKind.AUDIO_ONLY -> audioOnly += exact
+            }
+        }
+
+        val videoOrder = compareByDescending<ExactFormat> { it.height }
+            .thenByDescending { it.fps }
+            .thenByDescending { it.ext == "mp4" }
+            .thenByDescending { it.bitrateKbps }
+        val audioOrder = compareByDescending<ExactFormat> { it.bitrateKbps }
+            .thenBy { it.ext }
+
+        return videoWithAudio.sortedWith(videoOrder) +
+            videoOnly.sortedWith(videoOrder) +
+            audioOnly.sortedWith(audioOrder)
+    }
+
+    private fun baseOptions(outputTemplate: String, playlist: Boolean): MutableList<FormatOption> {
+        val opts = mutableListOf<FormatOption>()
+        opts += FormatOption("-o", outputTemplate)
+        opts += FormatOption("--newline")
+        opts += FormatOption("--no-mtime")
+        if (!playlist) opts += FormatOption("--no-playlist")
         return opts
     }
 
