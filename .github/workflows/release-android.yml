@@ -1,0 +1,137 @@
+name: release-android
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build unsigned APKs (no signing key, read-only token)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Read the version
+        id: v
+        run: |
+          set -e
+          V=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]] || {
+            echo "::error::versionName '$V' is not a plain version string"; exit 1; }
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+      - name: Build release APKs (unsigned; this job never sees the signing key)
+        run: |
+          set -e
+          [ ! -e keystore.properties ] && [ ! -e release.keystore ] || {
+            echo "::error::signing material present in the build job; refusing"; exit 1; }
+          ./gradlew --no-configuration-cache :app:assembleRelease
+      - name: Stage the unsigned APKs for the signing job
+        run: |
+          set -e
+          mkdir -p unsigned
+          V='${{ steps.v.outputs.name }}'
+          for abi in arm64-v8a armeabi-v7a x86 x86_64 universal; do
+            src="app/build/outputs/apk/release/app-$abi-release-unsigned.apk"
+            [ -f "$src" ] || { echo "::error::$src was not built"; exit 1; }
+            cp "$src" "unsigned/SnapForge-$V-$abi-unsigned.apk"
+          done
+          ( cd unsigned && sha256sum *.apk > SHA256SUMS-unsigned.txt )
+          ls -l unsigned
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-apks
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-and-publish:
+    name: Sign and publish (signing key, write token, no repo code)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      V: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Fetch the unsigned APKs from the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]] || {
+            echo "::error::version '$V' from the build job is not a plain version string"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $V"; exit 1
+          fi
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name unsigned-apks --dir unsigned
+          ls -l unsigned
+          ( cd unsigned && sha256sum -c SHA256SUMS-unsigned.txt )
+      - name: Sign, name them for people, and forget the key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::KEYSTORE_BASE64 secret is not set"; exit 1; }
+          umask 077
+          trap 'shred -u release.keystore 2>/dev/null || rm -f release.keystore' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          magic=$(od -An -tx1 -N4 release.keystore | tr -d ' \n')
+          case "$magic" in
+            feedfeed) ks_type=JKS ;;
+            30*) ks_type=PKCS12 ;;
+            *) echo "::error::release keystore is neither JKS nor PKCS12 (magic $magic)"; exit 1 ;;
+          esac
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p dist
+          for abi in arm64-v8a armeabi-v7a x86 x86_64 universal; do
+            "$BT/zipalign" -p -f 4 "unsigned/SnapForge-$V-$abi-unsigned.apk" aligned.apk
+            "$BT/apksigner" sign \
+              --ks release.keystore --ks-type "$ks_type" \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:KEY_PASSWORD \
+              --v1-signing-enabled false \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --v4-signing-enabled false \
+              --out "dist/SnapForge-$V-$abi.apk" aligned.apk
+            rm -f aligned.apk
+            "$BT/apksigner" verify "dist/SnapForge-$V-$abi.apk"
+          done
+          ( cd dist && sha256sum *.apk > SHA256SUMS-android.txt && ls -l )
+      - name: Publish to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="v$V"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "SnapForge $V" \
+              --notes "SnapForge $V — clean-room Persian RTL link downloader built with Kotlin and Jetpack Compose. Paste or share a link, inspect it, then save video (1080p/720p/480p), audio (MP3/M4A/OPUS), best/smallest quality, or subtitles only. Powered by yt-dlp and FFmpeg through youtubedl-android (GPL-3.0). Multi-arch APKs: arm64-v8a, armeabi-v7a, x86, x86_64 and universal. Download only content you have the right to save."
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/* --clobber
