@@ -12,8 +12,8 @@ android {
         applicationId = "com.mosi.snapforge"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "3.2.0"
+        versionCode = 6
+        versionName = "3.3.0"
     }
 
     // The bundled Python/yt-dlp/FFmpeg native libraries exist for all

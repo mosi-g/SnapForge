@@ -49,6 +49,7 @@ object SearchEngine {
         query: String,
         moreSite: MoreSite = MoreSite.SOUNDCLOUD,
         limit: Int = 12,
+        cookiePath: String? = null,
     ): SearchPage {
         val clean = query.trim()
         require(clean.isNotEmpty()) { "empty query" }
@@ -66,12 +67,12 @@ object SearchEngine {
             }
             SearchTab.SUBS -> error("subscriptions do not search")
         }
-        return executePlaylist(target, limit)
+        return executePlaylist(target, limit, cookiePath)
     }
 
-    fun channelLatest(url: String, limit: Int = 12): SearchPage {
+    fun channelLatest(url: String, limit: Int = 12, cookiePath: String? = null): SearchPage {
         val target = normalizeChannelUrl(url) ?: error("invalid channel URL")
-        return executePlaylist(target, limit)
+        return executePlaylist(target, limit, cookiePath)
     }
 
     /**
@@ -92,7 +93,7 @@ object SearchEngine {
         return raw.substringBefore('#').substringBefore('?').trimEnd('/')
     }
 
-    private fun executePlaylist(target: String, limit: Int): SearchPage {
+    private fun executePlaylist(target: String, limit: Int, cookiePath: String?): SearchPage {
         val safeLimit = limit.coerceIn(1, 30)
         val request = YoutubeDLRequest(target)
         request.addOption("--dump-single-json")
@@ -100,6 +101,7 @@ object SearchEngine {
         request.addOption("--playlist-end", safeLimit)
         request.addOption("--ignore-errors")
         request.addOption("--no-warnings")
+        cookiePath?.takeIf { it.isNotBlank() }?.let { request.addOption("--cookies", it) }
         val response = YoutubeDL.getInstance().execute(request)
         return parseResponse(response.out, safeLimit)
     }

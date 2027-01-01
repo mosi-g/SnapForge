@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -40,11 +42,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosi.snapforge.engine.BrowserSupport
 
 @Composable
 fun SnapForgeApp(vm: MainViewModel) {
     val state by vm.uiState.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var browserReturnTab by rememberSaveable { mutableIntStateOf(0) }
+
+    val openBrowser: () -> Unit = {
+        if (tab != 1) browserReturnTab = tab
+        tab = 1
+    }
+    val closeBrowser: () -> Unit = {
+        tab = browserReturnTab.takeIf { it != 1 } ?: 0
+    }
 
     // Persian-first UI, right-to-left layout.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -55,11 +67,15 @@ fun SnapForgeApp(vm: MainViewModel) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    SnapBottomBar(
-                        selectedTab = tab,
-                        activeCount = state.activeDownloads.size,
-                        onSelect = { tab = it },
-                    )
+                    if (tab != 1) {
+                        SnapBottomBar(
+                            selectedTab = tab,
+                            activeCount = state.activeDownloads.size,
+                            onSelect = { index ->
+                                if (index == 1) openBrowser() else tab = index
+                            },
+                        )
+                    }
                 },
             ) { padding ->
                 Box(
@@ -68,9 +84,27 @@ fun SnapForgeApp(vm: MainViewModel) {
                         .padding(padding),
                 ) {
                     when (tab) {
-                        0 -> HomeScreen(state, vm, onOpenDownloads = { tab = 1 })
-                        1 -> DownloadsScreen(state, vm)
-                        else -> SettingsScreen(state, vm)
+                        0 -> HomeScreen(
+                            state = state,
+                            vm = vm,
+                            onOpenDownloads = { tab = 2 },
+                            onOpenBrowser = openBrowser,
+                        )
+                        1 -> BrowserScreen(
+                            initialUrl = vm.lastBrowserUrl ?: BrowserSupport.HOME_URL,
+                            onClose = closeBrowser,
+                            onUseLink = { url ->
+                                tab = 0
+                                vm.onBrowserUrl(url)
+                            },
+                            onUrlChanged = vm::rememberBrowserUrl,
+                        )
+                        2 -> DownloadsScreen(state, vm)
+                        else -> SettingsScreen(
+                            state = state,
+                            vm = vm,
+                            onOpenBrowser = openBrowser,
+                        )
                     }
                 }
             }
@@ -95,7 +129,7 @@ private fun SnapBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .height(62.dp),
+                    .height(64.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomTab(
@@ -106,18 +140,25 @@ private fun SnapBottomBar(
                     modifier = Modifier.weight(1f),
                 )
                 BottomTab(
-                    label = "کتابخانه",
-                    icon = AppIcons.VideoLibrary,
+                    label = "مرورگر",
+                    icon = AppIcons.Globe,
                     selected = selectedTab == 1,
                     onClick = { onSelect(1) },
+                    modifier = Modifier.weight(1f),
+                )
+                BottomTab(
+                    label = "کتابخانه",
+                    icon = AppIcons.VideoLibrary,
+                    selected = selectedTab == 2,
+                    onClick = { onSelect(2) },
                     badgeCount = activeCount,
                     modifier = Modifier.weight(1f),
                 )
                 BottomTab(
                     label = "تنظیمات",
                     icon = AppIcons.Settings,
-                    selected = selectedTab == 2,
-                    onClick = { onSelect(2) },
+                    selected = selectedTab == 3,
+                    onClick = { onSelect(3) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -134,7 +175,7 @@ private fun BottomTab(
     modifier: Modifier = Modifier,
     badgeCount: Int = 0,
 ) {
-    val tint = if (selected) MaterialTheme.colorScheme.onSurface
+    val tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
     else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = modifier
@@ -145,17 +186,28 @@ private fun BottomTab(
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(24.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else Color.Transparent
+                    )
+                    .padding(horizontal = 15.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
             if (badgeCount > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 9.dp, y = (-7).dp)
+                        .offset(x = 8.dp, y = (-6).dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.error)
                         .padding(horizontal = 4.dp, vertical = 1.dp),
@@ -180,7 +232,8 @@ private fun BottomTab(
             label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = tint,
+            color = if (selected) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
     }

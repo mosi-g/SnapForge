@@ -271,6 +271,20 @@ object FormatSpec {
     }
 
     /**
+     * Approximate download size for a format row. Uses yt-dlp's reported
+     * size when available, otherwise estimates from bitrate and duration
+     * (adding an audio stream allowance for video-only DASH formats).
+     * Returns 0 when there is not enough information.
+     */
+    fun estimatedSizeBytes(format: ExactFormat, durationSeconds: Int): Long {
+        if (format.sizeBytes > 0L) return format.sizeBytes
+        if (durationSeconds <= 0 || format.bitrateKbps <= 0) return 0L
+        var kbps = format.bitrateKbps.toLong()
+        if (format.kind == FormatKind.VIDEO_ONLY) kbps += 128L
+        return kbps * 1000L / 8L * durationSeconds.toLong()
+    }
+
+    /**
      * Output template passed to yt-dlp. A custom file name applies only to
      * single-video downloads; playlists always use the title/id template.
      */

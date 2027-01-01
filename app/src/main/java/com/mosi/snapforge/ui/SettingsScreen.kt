@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,18 +37,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mosi.snapforge.data.ThemeMode
+import com.mosi.snapforge.engine.CookieStore
 import com.mosi.snapforge.engine.DownloadEngine
 
 private enum class SettingsDialog { THEME, FOLDER, ENGINE, HISTORY, ABOUT }
 
 @Composable
-fun SettingsScreen(state: DownloadUiState, vm: MainViewModel) {
+fun SettingsScreen(
+    state: DownloadUiState,
+    vm: MainViewModel,
+    onOpenBrowser: () -> Unit,
+) {
     val context = LocalContext.current
     val version = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
+    val browserLoggedIn = remember { CookieStore.hasYouTubeLogin(context) }
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
 
     Column(
@@ -65,67 +72,85 @@ fun SettingsScreen(state: DownloadUiState, vm: MainViewModel) {
         )
 
         SettingsSectionLabel("عمومی")
-        SettingsRow(
-            icon = AppIcons.Moon,
-            label = "پوسته",
-            value = themeLabel(state.themeMode),
-            onClick = { dialog = SettingsDialog.THEME },
-        )
-        SettingsRow(
-            icon = AppIcons.CheckCircle,
-            label = "به خاطر بسپار انتخاب را",
-            trailing = {
-                Switch(
-                    checked = state.rememberChoice,
-                    onCheckedChange = null,
-                )
-            },
-            onClick = { vm.setRememberChoice(!state.rememberChoice) },
-        )
-        SettingsRow(
-            icon = AppIcons.Folder,
-            label = "پوشه دانلود",
-            value = "Downloads/SnapForge",
-            onClick = { dialog = SettingsDialog.FOLDER },
-        )
+        SettingsCard {
+            SettingsRow(
+                icon = AppIcons.Moon,
+                label = "پوسته",
+                value = themeLabel(state.themeMode),
+                onClick = { dialog = SettingsDialog.THEME },
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.CheckCircle,
+                label = "به خاطر بسپار انتخاب را",
+                trailing = {
+                    Switch(
+                        checked = state.rememberChoice,
+                        onCheckedChange = null,
+                    )
+                },
+                onClick = { vm.setRememberChoice(!state.rememberChoice) },
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.Globe,
+                label = "مرورگر داخلی",
+                value = if (browserLoggedIn) "یوتیوب: وارد شده" else "ورود به یوتیوب",
+                onClick = onOpenBrowser,
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.Folder,
+                label = "پوشه دانلود",
+                value = "Downloads/SnapForge",
+                onClick = { dialog = SettingsDialog.FOLDER },
+            )
+        }
 
         SettingsSectionLabel("دانلود")
-        SettingsRow(
-            icon = AppIcons.Refresh,
-            label = "موتور دانلود (yt-dlp)",
-            value = engineSummary(state),
-            loading = state.engineUpdating,
-            onClick = { dialog = SettingsDialog.ENGINE },
-        )
-        SettingsRow(
-            icon = AppIcons.Delete,
-            label = "تاریخچه دانلود",
-            value = if (state.history.isEmpty()) "خالی" else "${faNum(state.history.size)} مورد",
-            onClick = { dialog = SettingsDialog.HISTORY },
-        )
+        SettingsCard {
+            SettingsRow(
+                icon = AppIcons.Refresh,
+                label = "موتور دانلود (yt-dlp)",
+                value = engineSummary(state),
+                loading = state.engineUpdating,
+                onClick = { dialog = SettingsDialog.ENGINE },
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.Delete,
+                label = "تاریخچه دانلود",
+                value = if (state.history.isEmpty()) "خالی" else "${faNum(state.history.size)} مورد",
+                onClick = { dialog = SettingsDialog.HISTORY },
+            )
+        }
 
         SettingsSectionLabel("اطلاعات")
-        SettingsRow(
-            icon = AppIcons.Share,
-            label = "اشتراک‌گذاری SnapForge",
-            onClick = {
-                shareText(
-                    context,
-                    "SnapForge — دانلودر متن‌باز و تمیز برای اندروید:\n$REPO_URL",
-                )
-            },
-        )
-        SettingsRow(
-            icon = AppIcons.Chat,
-            label = "گزارش مشکل",
-            onClick = { openUrl(context, ISSUES_URL) },
-        )
-        SettingsRow(
-            icon = AppIcons.Info,
-            label = "درباره SnapForge",
-            value = "نسخه ${faDigits(version)}",
-            onClick = { dialog = SettingsDialog.ABOUT },
-        )
+        SettingsCard {
+            SettingsRow(
+                icon = AppIcons.Share,
+                label = "اشتراک‌گذاری SnapForge",
+                onClick = {
+                    shareText(
+                        context,
+                        "SnapForge — دانلودر متن‌باز و تمیز برای اندروید:\n$REPO_URL",
+                    )
+                },
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.Chat,
+                label = "گزارش مشکل",
+                onClick = { openUrl(context, ISSUES_URL) },
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = AppIcons.Info,
+                label = "درباره SnapForge",
+                value = "نسخه ${faDigits(version)}",
+                onClick = { dialog = SettingsDialog.ABOUT },
+            )
+        }
     }
 
     when (dialog) {
@@ -170,9 +195,30 @@ private fun engineSummary(state: DownloadUiState): String = when {
 private fun SettingsSectionLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Column(content = { content() })
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 56.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }
 
@@ -189,7 +235,7 @@ private fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -429,8 +475,13 @@ private fun AboutDialog(version: String, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "جستجو در یوتیوب، یوتیوب موزیک، ساندکلاد و دیلی‌موشن، انتخاب فرمت دقیق " +
-                        "و صف دانلود متوالی.",
+                    "جستجو در یوتیوب، یوتیوب موزیک، ساندکلاد و دیلی‌موشن، مرورگر داخلی برای " +
+                        "ورود به حساب و دانلود محتوای خصوصی، انتخاب فرمت دقیق و صف دانلود متوالی.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "نشست مرورگر فقط روی همین دستگاه نگه داشته می‌شود و کوکی‌ها تنها برای yt-dlp استفاده می‌شوند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

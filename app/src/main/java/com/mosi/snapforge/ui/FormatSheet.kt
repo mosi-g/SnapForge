@@ -115,6 +115,16 @@ fun FormatSheet(
         FormatMediaType.PICTURE -> emptyList()
     }
 
+    val chosenSizeBytes: Long = when {
+        exact.isEmpty() || mediaType == FormatMediaType.PICTURE -> 0L
+        mediaType == FormatMediaType.VIDEO -> videoFormats
+            .firstOrNull { it.formatId == selectedVideoId }
+            ?.let { FormatSpec.estimatedSizeBytes(it, info.duration) } ?: 0L
+        else -> audioFormats
+            .firstOrNull { it.formatId == selectedAudioId }
+            ?.let { FormatSpec.estimatedSizeBytes(it, info.duration) } ?: 0L
+    }
+
     val chosenSelection: DownloadSelection? = if (exact.isEmpty()) {
         val preset = DownloadFormat.fromKey(presetKey)
         DownloadSelection(
@@ -318,6 +328,7 @@ fun FormatSheet(
                             }
                             FormatRow(
                                 format = format,
+                                durationSeconds = info.duration,
                                 selected = selected,
                                 onClick = {
                                     when (mediaType) {
@@ -427,7 +438,11 @@ fun FormatSheet(
                     .height(50.dp),
                 shape = RoundedCornerShape(14.dp),
             ) {
-                Text("دانلود", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (chosenSizeBytes > 0L) "دانلود • ${formatBytes(chosenSizeBytes)}" else "دانلود",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
             }
             Spacer(Modifier.height(6.dp))
             Text(
@@ -533,6 +548,7 @@ private fun MediaTypeCard(
 @Composable
 private fun FormatRow(
     format: ExactFormat,
+    durationSeconds: Int,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -605,14 +621,20 @@ private fun FormatRow(
         }
         Column(
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (format.sizeBytes > 0L) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (selected) content.copy(alpha = 0.10f)
+                else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = content,
+            ) {
                 Text(
-                    formatBytes(format.sizeBytes),
+                    formatSizeLabel(format, durationSeconds),
                     style = MaterialTheme.typography.labelMedium,
-                    color = content.copy(alpha = 0.8f),
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                 )
             }
             Icon(

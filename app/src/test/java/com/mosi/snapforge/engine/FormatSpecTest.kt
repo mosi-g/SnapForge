@@ -161,6 +161,48 @@ class FormatSpecTest {
     }
 
     @Test
+    fun estimatedSizeUsesKnownSizeThenBitrateAndDuration() {
+        val known = ExactFormat(
+            formatId = "22",
+            ext = "mp4",
+            width = 1280,
+            height = 720,
+            fps = 30,
+            videoCodec = "avc1",
+            audioCodec = "mp4a",
+            sizeBytes = 20_000_000,
+            bitrateKbps = 1500,
+            note = null,
+            kind = FormatKind.VIDEO_WITH_AUDIO,
+            selector = "22",
+            audioOnly = false,
+            mergeOutputFormat = null,
+        )
+        assertEquals(20_000_000L, FormatSpec.estimatedSizeBytes(known, durationSeconds = 100))
+
+        val videoOnly = known.copy(
+            formatId = "137",
+            sizeBytes = 0,
+            bitrateKbps = 4000,
+            kind = FormatKind.VIDEO_ONLY,
+            selector = "137+bestaudio/137",
+        )
+        // (4000 + 128) kbps for 100 seconds = 51_600_000 bytes.
+        assertEquals(51_600_000L, FormatSpec.estimatedSizeBytes(videoOnly, durationSeconds = 100))
+        assertEquals(0L, FormatSpec.estimatedSizeBytes(videoOnly.copy(bitrateKbps = 0), durationSeconds = 100))
+        assertEquals(0L, FormatSpec.estimatedSizeBytes(videoOnly, durationSeconds = 0))
+
+        val audio = known.copy(
+            formatId = "140",
+            sizeBytes = 0,
+            bitrateKbps = 128,
+            kind = FormatKind.AUDIO_ONLY,
+            audioOnly = true,
+        )
+        assertEquals(1_600_000L, FormatSpec.estimatedSizeBytes(audio, durationSeconds = 100))
+    }
+
+    @Test
     fun thumbnailPresetSkipsMediaAndConvertsPicture() {
         val opts = FormatSpec.options(DownloadFormat.THUMBNAIL, template, playlist = false)
         assertTrue(hasFlag(opts, "--skip-download"))

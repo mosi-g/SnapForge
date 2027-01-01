@@ -62,6 +62,7 @@ fun HomeScreen(
     state: DownloadUiState,
     vm: MainViewModel,
     onOpenDownloads: () -> Unit,
+    onOpenBrowser: () -> Unit,
 ) {
     val context = LocalContext.current
     val isSubs = state.activeTab == SearchTab.SUBS
@@ -73,6 +74,7 @@ fun HomeScreen(
         state.loadingResultId == null
 
     Column(modifier = Modifier.fillMaxSize()) {
+        HomeHeader(onOpenBrowser = onOpenBrowser)
         HomeTabRow(active = state.activeTab, onSelect = vm::selectHomeTab)
 
         if (showHero) {
@@ -84,7 +86,7 @@ fun HomeScreen(
                 HeroWallpaper(
                     Modifier
                         .fillMaxWidth()
-                        .height(360.dp)
+                        .height(390.dp)
                         .align(Alignment.TopCenter),
                 )
                 Column(
@@ -94,17 +96,17 @@ fun HomeScreen(
                         .padding(horizontal = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(116.dp))
+                    Spacer(Modifier.height(70.dp))
                     Text(
                         text = "SnapForge",
                         style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 42.sp,
-                            lineHeight = 50.sp,
+                            fontSize = 40.sp,
+                            lineHeight = 48.sp,
                             fontWeight = FontWeight.ExtraBold,
                         ),
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(22.dp))
                     SnapSearchBar(
                         value = state.url,
                         onValueChange = vm::onUrlChange,
@@ -123,6 +125,7 @@ fun HomeScreen(
                             vm.onUrlChange(extractUrl(text) ?: text.trim())
                         }
                     }
+                    BrowserCtaCard(onOpenBrowser)
                     if (state.enginePreparing) EnginePreparingRow()
                     Messages(state, vm)
                     ActiveBanners(state, onOpenDownloads)
@@ -158,43 +161,137 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomeHeader(onOpenBrowser: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 14.dp, top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "SnapForge",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                "جستجو، مرور و دانلود",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Surface(
+            onClick = onOpenBrowser,
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    AppIcons.Globe,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    "مرورگر",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeTabRow(active: SearchTab, onSelect: (SearchTab) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SearchTab.entries.forEach { tab ->
             val selected = active == tab
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Surface(
+                onClick = { onSelect(tab) },
+                shape = RoundedCornerShape(50),
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             ) {
                 Text(
                     text = searchTabLabel(tab),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .width(24.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-                        ),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BrowserCtaCard(onOpenBrowser: () -> Unit) {
+    Surface(
+        onClick = onOpenBrowser,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    AppIcons.Globe,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "مرورگر داخلی",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "ورود به یوتیوب و دانلود محتوای حساب کاربری",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                AppIcons.ChevronForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer(scaleX = -1f),
+            )
         }
     }
 }

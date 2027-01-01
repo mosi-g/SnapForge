@@ -12,6 +12,7 @@ import com.mosi.snapforge.data.QueueStore
 import com.mosi.snapforge.data.Subscription
 import com.mosi.snapforge.data.SubscriptionStore
 import com.mosi.snapforge.data.ThemeMode
+import com.mosi.snapforge.engine.CookieStore
 import com.mosi.snapforge.engine.DownloadEngine
 import com.mosi.snapforge.engine.DownloadSelection
 import com.mosi.snapforge.engine.FormatSpec
@@ -86,6 +87,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val searchSeq = AtomicInteger(0)
     private val subSeq = AtomicInteger(0)
 
+    /** Last page visited in the built-in browser, restored when it reopens. */
+    var lastBrowserUrl: String? = null
+        private set
+
     private val initialQueue: List<QueueItem> = queueStore.load().map { item ->
         if (item.status == QueueStatus.DOWNLOADING) {
             item.copy(status = QueueStatus.QUEUED, progress = 0f, etaSeconds = -1L)
@@ -153,6 +158,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onUrlChange(value: String) {
         _uiState.update { it.copy(url = value, error = null, statusMessage = null) }
+    }
+
+    // ---------------------------------------------------------------------
+    // Built-in browser / authenticated sessions
+    // ---------------------------------------------------------------------
+
+    fun rememberBrowserUrl(url: String) {
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            lastBrowserUrl = url
+        }
+    }
+
+    /** Closes the browser, loads the page's URL into SnapForge and previews it. */
+    fun onBrowserUrl(rawUrl: String) {
+        val url = extractUrl(rawUrl) ?: return
+        lastBrowserUrl = url
+        searchSeq.incrementAndGet()
+        subSeq.incrementAndGet()
+        _uiState.update {
+            it.copy(
+                url = url,
+                activeTab = SearchTab.SEARCH,
+                searchResults = emptyList(),
+                searchPageTitle = null,
+                hasSearched = false,
+                searching = false,
+                loadingResultId = null,
+                subscriptionLoading = false,
+                error = null,
+                statusMessage = null,
+            )
+        }
+        fetchInfo(url, resultId = null)
+    }
+
+    /**
+     * Exports WebView cookies to a private file for yt-dlp. The browser's
+     * current page is included so logins on sites outside the default list
+     * are handed over as well.
+     */
+    private fun cookiePath(extraUrls: List<String?> = emptyList()): String? {
+        val extras = buildList {
+            lastBrowserUrl?.let { add(it) }
+            extraUrls.forEach { if (!it.isNullOrBlank()) add(it) }
+        }
+        return runCatching {
+            CookieStore.export(appContext, extras)?.absolutePath
+        }.getOrNull()
     }
 
     fun onSharedLink(raw: String) {
@@ -246,7 +299,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             try {
                 DownloadEngine.ensureReady(appContext)
-                val page = SearchEngine.search(tab, raw, site)
+                val page = SearchEngine.search(
+                    tab = tab,
+                    query = raw,
+                    moreSite = site,
+                    cookiePath = cookiePath(listOf(raw)),
+                )
                 if (seq != searchSeq.get()) return@launch
                 val version = DownloadEngine.versionName(appContext)
                 _uiState.update {
@@ -300,6 +358,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val request = YoutubeDLRequest(sanitized)
                 // Preview a single video even when playlist download is enabled.
                 request.addOption("--no-playlist")
+                cookiePath(listOf(sanitized))?.let { request.addOption("--cookies", it) }
                 val info = YoutubeDL.getInstance().getInfo(request)
                 val version = DownloadEngine.versionName(appContext)
                 _uiState.update {
@@ -462,7 +521,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             try {
                 DownloadEngine.ensureReady(appContext)
-                val page = SearchEngine.channelLatest(subscription.url)
+                val page = SearchEngine.channelLatest(
+                    url = subscription.url,
+                    cookiePath = cookiePath(listOf(subscription.url)),
+                )
                 if (seq != subSeq.get()) return@launch
                 val newTitle = page.title?.takeIf { it.isNotBlank() } ?: subscription.title
                 val newThumb = page.results.firstOrNull { it.channelUrl == subscription.url }?.thumbnail
@@ -666,6 +728,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (opt.value != null) request.addOption(opt.name, opt.value)
                     else request.addOption(opt.name)
                 }
+            cookiePath(listOf(active.url))?.let { request.addOption("--cookies", it) }
             val callback: (Float, Long, String) -> Unit = { progress, eta, _ ->
                 if (canceledIds.contains(active.id)) {
                     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }

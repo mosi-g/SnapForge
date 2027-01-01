@@ -69,14 +69,15 @@ fun progressLabel(progress: Float, etaSeconds: Long): String {
     }
 }
 
+/** Always renders sizes in MB or GB (never KB). */
 fun formatBytes(bytes: Long): String = when {
     bytes <= 0L -> "نامشخص"
     bytes >= 1024L * 1024L * 1024L ->
         faDigits(String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0)))
-    bytes >= 1024L * 1024L ->
+    bytes >= 10L * 1024L * 1024L ->
         faDigits(String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0)))
-    bytes >= 1024L -> faDigits(String.format(Locale.US, "%.0f KB", bytes / 1024.0))
-    else -> faDigits("$bytes B")
+    else ->
+        faDigits(String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0)))
 }
 
 fun formatDate(timestamp: Long): String =
@@ -92,11 +93,7 @@ fun exactFormatTitle(format: ExactFormat): String = when (format.kind) {
 }
 
 fun exactFormatLabel(format: ExactFormat): String = when (format.kind) {
-    FormatKind.AUDIO_ONLY -> buildString {
-        append("صدا ")
-        append(format.ext.uppercase(Locale.US))
-        if (format.bitrateKbps > 0) append(" • ${faNum(format.bitrateKbps)}kbps")
-    }
+    FormatKind.AUDIO_ONLY -> "صدا ${format.ext.uppercase(Locale.US)}"
     FormatKind.VIDEO_WITH_AUDIO ->
         "${if (format.height > 0) "${faNum(format.height)}p" else "ویدیو"} • ${format.ext.uppercase(Locale.US)}"
     FormatKind.VIDEO_ONLY ->
@@ -105,7 +102,7 @@ fun exactFormatLabel(format: ExactFormat): String = when (format.kind) {
 
 fun exactFormatKindLabel(kind: FormatKind): String = when (kind) {
     FormatKind.VIDEO_WITH_AUDIO -> "ویدیو + صدا"
-    FormatKind.VIDEO_ONLY -> "ویدیو بدون صدا (ادغام با بهترین صدا)"
+    FormatKind.VIDEO_ONLY -> "ویدیو بدون صدا + بهترین صدا"
     FormatKind.AUDIO_ONLY -> "صدا"
 }
 
@@ -117,12 +114,17 @@ fun exactFormatDetail(format: ExactFormat): String {
     }
     format.videoCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
     format.audioCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
-    if (format.kind == FormatKind.AUDIO_ONLY && format.bitrateKbps > 0) {
-        parts += "${faNum(format.bitrateKbps)}kbps"
-    }
     if (format.sizeBytes > 0L) parts += formatBytes(format.sizeBytes)
     parts += "ID ${format.formatId}"
     return parts.joinToString(" • ")
+}
+
+/** Size label for a format row: exact size when known, otherwise an estimate. */
+fun formatSizeLabel(format: ExactFormat, durationSeconds: Int): String {
+    val estimated = com.mosi.snapforge.engine.FormatSpec.estimatedSizeBytes(format, durationSeconds)
+    if (estimated <= 0L) return "نامشخص"
+    val prefix = if (format.sizeBytes > 0L) "" else "≈ "
+    return prefix + formatBytes(estimated)
 }
 
 /** Compact secondary line for a format row (size is shown separately). */
@@ -137,7 +139,7 @@ fun exactFormatInfo(format: ExactFormat): String {
     } else {
         format.videoCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
     }
-    if (format.bitrateKbps > 0) parts += "${faNum(format.bitrateKbps)}kbps"
+    format.fps.takeIf { it > 30 }?.let { parts += "${faNum(it)}fps" }
     format.note?.takeIf { it.isNotBlank() }?.let { parts += it }
     return parts.joinToString(" • ")
 }
