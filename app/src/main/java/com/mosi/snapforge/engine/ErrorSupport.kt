@@ -18,30 +18,59 @@ package com.mosi.snapforge.engine
  */
 object ErrorSupport {
 
-    fun friendly(rawMessage: String?, fallbackName: String = "خطا"): String {
+    /** Error classes used by the UI's localized error wording. */
+    enum class Kind {
+        DRM,
+        LOGIN,
+        FORMAT_UNAVAILABLE,
+        NO_FORMATS,
+        RAW,
+    }
+
+    /**
+     * Classifies a raw yt-dlp/engine error and returns the last non-empty
+     * line (or [fallbackName]) as the raw detail. DRM / login walls are
+     * often not on the last line, so the whole message is scanned.
+     */
+    fun classify(
+        rawMessage: String?,
+        fallbackName: String = "خطا",
+    ): Pair<Kind, String> {
         val lines = rawMessage?.lineSequence()
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
             ?.toList()
             .orEmpty()
-        // DRM / login walls are often not on the last line, scan them all.
         val whole = lines.joinToString("\n")
         val message = (lines.lastOrNull() ?: fallbackName).take(400)
-        return when {
-            isDrmError(whole) ->
+        val kind = when {
+            isDrmError(whole) -> Kind.DRM
+            isLoginError(whole) -> Kind.LOGIN
+            message.contains("Requested format is not available", ignoreCase = true) ->
+                Kind.FORMAT_UNAVAILABLE
+            message.contains("No video formats found", ignoreCase = true) -> Kind.NO_FORMATS
+            else -> Kind.RAW
+        }
+        return kind to message
+    }
+
+    fun friendly(rawMessage: String?, fallbackName: String = "خطا"): String {
+        val (kind, message) = classify(rawMessage, fallbackName)
+        return when (kind) {
+            Kind.DRM ->
                 "این محتوا با DRM محافظت شده و قابل دانلود نیست؛ " +
                     "SnapForge و yt-dlp نمی‌توانند قفل DRM را باز کنند. " +
                     "فقط می‌توانی آن را در خود سایت/اپ رسمی پخش کنی."
-            isLoginError(whole) ->
+            Kind.LOGIN ->
                 "این محتوا نیاز به ورود به حساب دارد. در مرورگر داخلی وارد شو " +
                     "(اگر گوگل ورود داخل WebView را مسدود کرد، از راهنمای مرورگر " +
                     "کوکی را وارد کن) و دوباره تلاش کن."
-            message.contains("Requested format is not available", ignoreCase = true) ->
+            Kind.FORMAT_UNAVAILABLE ->
                 "فرمت انتخاب‌شده در دسترس نیست؛ لطفاً از فهرست فرمت‌ها گزینه دیگری انتخاب کن یا موتور دانلود را به‌روز کن."
-            message.contains("No video formats found", ignoreCase = true) ->
+            Kind.NO_FORMATS ->
                 "فرمت قابل دانلودی برای این لینک پیدا نشد. اگر این محتوا DRM داشته باشد " +
                     "(مثل فیلم‌های پولی/اشتراکی)، دانلود آن ممکن نیست."
-            else -> message
+            Kind.RAW -> message
         }
     }
 

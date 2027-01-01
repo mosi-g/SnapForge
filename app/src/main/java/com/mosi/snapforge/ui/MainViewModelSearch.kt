@@ -219,7 +219,7 @@ internal fun MainViewModel.fetchInfo(url: String, resultId: String?) {
             val infoJsonPath = resolvedJson?.let {
                 InfoJsonStore.save(appContext, sanitized, it)?.absolutePath
             }
-            infoCache[sanitized] = CachedInfo(System.currentTimeMillis(), info, allowUnplayable, infoJsonPath)
+            infoCache[sanitized] = MainViewModel.CachedInfo(System.currentTimeMillis(), info, allowUnplayable, infoJsonPath)
             val version = DownloadEngine.versionName(appContext)
             _uiState.update {
                 it.copy(

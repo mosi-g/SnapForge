@@ -83,7 +83,7 @@ fun SettingsScreen(
             SettingsDivider()
             SettingsRow(
                 icon = AppIcons.Globe,
-                label = strings.language,
+                label = strings.languageLabel,
                 value = strings.languageName,
                 onClick = {
                     vm.selectLanguage(

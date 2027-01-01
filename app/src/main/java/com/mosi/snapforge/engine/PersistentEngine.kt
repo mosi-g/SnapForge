@@ -363,6 +363,7 @@ object PersistentEngine {
         var waitedForSpawn = false
         var graceDeadline = 0L
         while (true) {
+            var waitAgain = false
             synchronized(lock) {
                 workers.removeAll { !it.alive }
                 workers.firstOrNull { !it.busy }?.let {
@@ -384,14 +385,12 @@ object PersistentEngine {
                     if (graceDeadline == 0L) {
                         graceDeadline = System.currentTimeMillis() + 3_000L
                     }
-                    continue
-                }
-                if (waitedForSpawn && workers.isEmpty()) {
+                    waitAgain = true
+                } else if (waitedForSpawn && workers.isEmpty()) {
                     // The spawn we waited for failed; go cold instead
                     // of paying a second spawn attempt right away.
                     return null
-                }
-                if (waitedForSpawn && workers.isNotEmpty() &&
+                } else if (waitedForSpawn && workers.isNotEmpty() &&
                     System.currentTimeMillis() < graceDeadline
                 ) {
                     // Warm-up still holds the worker it just spawned;
@@ -405,10 +404,12 @@ object PersistentEngine {
                         Thread.currentThread().interrupt()
                         return null
                     }
-                    continue
+                    waitAgain = true
+                } else {
+                    spawning++
                 }
-                spawning++
             }
+            if (waitAgain) continue
             // Spawn outside the lock: handshake waits for yt-dlp import.
             // spawning is decremented only AFTER the worker is in the
             // list (same critical section), so a waiter never wakes to
