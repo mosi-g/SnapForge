@@ -1,6 +1,7 @@
 package com.mosi.snapforge.engine
 
 import android.content.Context
+import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -60,10 +61,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object PersistentEngine {
 
+    private const val TAG = "SnapForgeEngine"
     private const val MAX_WORKERS = 2
     private const val MAX_JOBS_PER_WORKER = 25
-    private const val IDLE_TIMEOUT_MS = 5 * 60 * 1000L
-    private const val HANDSHAKE_TIMEOUT_MS = 30_000L
+    // v13: 5 -> 15 min idle. Returning to the app after a few
+    // minutes no longer pays a fresh Python spawn; cost is ~55 MB
+    // RSS held longer, and Android may kill the process anyway.
+    internal const val IDLE_TIMEOUT_MS = 15 * 60 * 1000L
+    // v13: 30 -> 15 s. A healthy spawn imports precompiled yt-dlp
+    // in well under this even on a slow phone; a broken one must
+    // not silently eat 30 s before the cold fallback starts.
+    internal const val HANDSHAKE_TIMEOUT_MS = 15_000L
 
     private class Worker(
         val process: Process,
@@ -201,8 +209,11 @@ object PersistentEngine {
         try {
             DownloadEngine.ensureReady(app)
             if (consumePendingCancel(processId)) throw YoutubeDL.CanceledException()
+            val acquireStartedAt = System.currentTimeMillis()
             val worker = acquire(app)
             if (worker == null) {
+                Log.w(TAG, "no warm worker after " +
+                    "${System.currentTimeMillis() - acquireStartedAt} ms; cold fallback")
                 if (processId != null) synchronized(lock) {
                     jobStates[processId] = JobState.COLD
                 }
@@ -233,6 +244,7 @@ object PersistentEngine {
                 if (wasCanceled || consumePendingCancel(processId)) {
                     throw YoutubeDL.CanceledException()
                 }
+                Log.w(TAG, "warm worker died (${e.message}); cold fallback")
                 // One cold retry: a dead warm worker must never be the
                 // reason a link check or download fails. A download that
                 // was part-way resumes from its .part file.
@@ -304,6 +316,12 @@ object PersistentEngine {
                     val exit = event.optInt("exit", 1)
                     val out = event.optString("out")
                     val err = event.optString("err")
+                    val elapsed = System.currentTimeMillis() - startedAt
+                    if (exit == 0) {
+                        Log.i(TAG, "warm job done in $elapsed ms")
+                    } else {
+                        Log.w(TAG, "warm job exited $exit after $elapsed ms")
+                    }
                     release(worker, recycle = worker.jobs >= MAX_JOBS_PER_WORKER)
                     if (exit > 0 && !ignoreErrors(request, out)) {
                         throw YoutubeDLException(err)
@@ -331,18 +349,34 @@ object PersistentEngine {
 
     /**
      * argv for the daemon: the request's own command plus the options
-     * youtubedl-android silently adds on the cold path (no cache dir,
-     * QuickJS runtime, FFmpeg location), so warm and cold behave the
-     * same. --ignore-config keeps a stray yt-dlp config in HOME from
+     * youtubedl-android silently adds on the cold path (QuickJS
+     * runtime, FFmpeg location), so warm and cold behave the same.
+     * v13: the cache is ON by default (app cacheDir/yt-dlp) instead
+     * of the library's --no-cache-dir: with the cache off, YouTube
+     * player/nsig data was recomputed through QuickJS on every link
+     * check and download, which is slow on a phone. Callers also set
+     * --cache-dir explicitly so the cold path gets it too.
+     * --ignore-config keeps a stray yt-dlp config in HOME from
      * changing behaviour or costing a filesystem scan per job.
      */
+    internal fun cacheOptions(
+        hasCacheDir: Boolean,
+        hasNoCacheDir: Boolean,
+        cachePath: String,
+    ): List<String> =
+        if (!hasCacheDir && !hasNoCacheDir) listOf("--cache-dir", cachePath)
+        else emptyList()
+
     private fun buildArgv(app: Context, request: YoutubeDLRequest): List<String> {
         val binDir = File(app.applicationInfo.nativeLibraryDir)
         val argv = ArrayList<String>()
         argv += "--ignore-config"
-        if (!request.hasOption("--cache-dir") && !request.hasOption("--no-cache-dir")) {
-            argv += "--no-cache-dir"
-        }
+        val cacheDir = File(app.cacheDir, "yt-dlp").apply { mkdirs() }
+        argv += cacheOptions(
+            request.hasOption("--cache-dir"),
+            request.hasOption("--no-cache-dir"),
+            cacheDir.absolutePath,
+        )
         argv += "--js-runtimes"
         argv += "quickjs:${File(binDir, "libqjs.so").absolutePath}"
         argv += "--ffmpeg-location"
@@ -546,14 +580,41 @@ object PersistentEngine {
     internal fun isOwnFfmpegExe(exe: String): Boolean =
         exe.endsWith("/libffmpeg.so") && "com.mosi.snapforge" in exe
 
+    internal data class PythonEnv(
+        val ldLibraryPath: String,
+        val sslCertFile: String,
+        val home: String,
+    )
+
+    /**
+     * Python paths under youtubedl-android's base dir. Library 0.18.1
+     * unpacks Python into <base>/packages/python/usr (packages/python,
+     * packages/ffmpeg, packages/aria2c), NOT <base>/python; pointing
+     * LD_LIBRARY_PATH / PYTHONHOME at the wrong dir made every warm
+     * spawn fail silently on devices (v10-v13 bug).
+     */
+    internal fun pythonEnv(base: File): PythonEnv {
+        val packages = File(base, "packages")
+        val pythonDir = File(packages, "python")
+        return PythonEnv(
+            ldLibraryPath = listOf("python", "ffmpeg", "aria2c")
+                .joinToString(":") { File(File(packages, it), "usr/lib").absolutePath },
+            sslCertFile = File(pythonDir, "usr/etc/tls/cert.pem").absolutePath,
+            home = File(pythonDir, "usr").absolutePath,
+        )
+    }
+
     private fun spawn(app: Context): Worker? {
+        val spawnStartedAt = System.currentTimeMillis()
         return try {
             val base = File(app.noBackupFilesDir, "youtubedl-android")
-            val pythonDir = File(base, "python")
             val binDir = File(app.applicationInfo.nativeLibraryDir)
             val pythonBin = File(binDir, "libpython.so")
             val ytdlp = File(File(base, "yt-dlp"), "yt-dlp")
-            if (!pythonBin.isFile || !ytdlp.isFile) return null
+            if (!pythonBin.isFile || !ytdlp.isFile) {
+                Log.e(TAG, "spawn aborted: python=${pythonBin.isFile} yt-dlp=${ytdlp.isFile}")
+                return null
+            }
             val script = installDaemonScript(app, base)
             val builder = ProcessBuilder(
                 pythonBin.absolutePath,
@@ -562,21 +623,26 @@ object PersistentEngine {
             )
             // Exactly the environment youtubedl-android sets for its
             // cold processes (verified against library 0.18.1).
+            val py = pythonEnv(base)
             val env = builder.environment()
-            env["LD_LIBRARY_PATH"] = listOf("python", "ffmpeg", "aria2c")
-                .joinToString(":") { File(File(base, it), "usr/lib").absolutePath }
-            env["SSL_CERT_FILE"] =
-                File(pythonDir, "usr/etc/tls/cert.pem").absolutePath
+            env["LD_LIBRARY_PATH"] = py.ldLibraryPath
+            env["SSL_CERT_FILE"] = py.sslCertFile
             env["PATH"] = (System.getenv("PATH") ?: "") + ":" + binDir.absolutePath
-            env["PYTHONHOME"] = File(pythonDir, "usr").absolutePath
-            env["HOME"] = File(pythonDir, "usr").absolutePath
+            env["PYTHONHOME"] = py.home
+            env["HOME"] = py.home
             env["TMPDIR"] = app.cacheDir.absolutePath
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             val process = builder.start()
-            // Drain stderr so a chatty crash can never block the pipe.
+            // Drain stderr so a chatty crash can never block the
+            // pipe, and LOG it (v13): silently discarding it hid
+            // why a warm worker never came up.
             Thread({
                 runCatching {
-                    process.errorStream.bufferedReader().forEachLine { }
+                    process.errorStream.bufferedReader().forEachLine { line ->
+                        if (line.isNotBlank()) {
+                            Log.w(TAG, "daemon stderr: ${line.take(300)}")
+                        }
+                    }
                 }
             }, "snapforge-engine-stderr").apply { isDaemon = true }.start()
             val reader = BufferedReader(
@@ -594,18 +660,27 @@ object PersistentEngine {
                     .get(HANDSHAKE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 val ready = first?.let { runCatching { JSONObject(it) }.getOrNull() }
                 if (ready?.optString("type") != "ready") {
+                    Log.e(TAG, "bad handshake after " +
+                        "${System.currentTimeMillis() - spawnStartedAt} ms: " +
+                        "${first?.take(200)}")
                     runCatching { process.destroy() }
                     return null
                 }
                 ready.optInt("pid", -1)
             } catch (_: TimeoutException) {
+                Log.e(TAG, "handshake timeout ${HANDSHAKE_TIMEOUT_MS} ms; " +
+                    "killing worker, jobs go cold (see daemon stderr above)")
                 runCatching { process.destroy() }
                 return null
             } finally {
                 executor.shutdownNow()
             }
+            Log.i(TAG, "warm worker ready pid=$pid in " +
+                "${System.currentTimeMillis() - spawnStartedAt} ms")
             Worker(process, writer, reader, pid)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "spawn failed after " +
+                "${System.currentTimeMillis() - spawnStartedAt} ms", e)
             null
         }
     }

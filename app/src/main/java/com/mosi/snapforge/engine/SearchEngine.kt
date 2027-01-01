@@ -4,6 +4,7 @@ import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.URLEncoder
 
 /** Top site/source tabs on the home screen. */
@@ -102,10 +103,11 @@ object SearchEngine {
         request.addOption("--playlist-end", safeLimit)
         request.addOption("--ignore-errors")
         request.addOption("--no-warnings")
-        request.addOption("--socket-timeout", "15")
+        request.addOption("--socket-timeout", "10")
         // v8: no automatic retries for network/login errors (fail fast).
         request.addOption("--retries", "0")
         request.addOption("--extractor-retries", "0")
+        request.addOption("--cache-dir", File(context.cacheDir, "yt-dlp").absolutePath)
         cookiePath?.takeIf { it.isNotBlank() }?.let { request.addOption("--cookies", it) }
         // v10: warm persistent engine, cold fallback inside.
         val response = PersistentEngine.execute(context, request)

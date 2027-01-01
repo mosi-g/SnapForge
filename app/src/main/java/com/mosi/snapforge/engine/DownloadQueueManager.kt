@@ -333,6 +333,9 @@ object DownloadQueueManager {
                         if (opt.value != null) request.addOption(opt.name, opt.value)
                         else request.addOption(opt.name)
                     }
+                // v13: same yt-dlp cache as the link check, so the
+                // download reuses player data instead of QuickJS again.
+                request.addOption("--cache-dir", File(app.cacheDir, "yt-dlp").absolutePath)
                 cookies?.let { request.addOption("--cookies", it) }
                 if (useInfoJson && infoFile != null) {
                     // The URL argument is ignored by yt-dlp in this mode

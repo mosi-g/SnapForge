@@ -16,6 +16,7 @@ import com.yausername.youtubedl_android.mapper.VideoInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** Home search + link preview, split from MainViewModel unchanged. */
 
@@ -151,12 +152,17 @@ internal fun MainViewModel.fetchInfo(url: String, resultId: String?) {
                     // default format selector cannot pick a stream.
                     addOption("--ignore-no-formats-error")
                     addOption("--no-warnings")
-                    addOption("--socket-timeout", "15")
+                    addOption("--socket-timeout", "10")
                     // v11: one retry in the link check only, so a
                     // single transient VPN hiccup does not fail it;
                     // more would hang on a dead route. Downloads
                     // and search keep 0 (fail fast, manual retry).
                     addOption("--retries", "1")
+                    // v13: enable yt-dlp cache (YouTube player/nsig
+                    // data) instead of recomputing via QuickJS on
+                    // every check; cacheDir is app-private and the
+                    // system may clear it under storage pressure.
+                    addOption("--cache-dir", File(appContext.cacheDir, "yt-dlp").absolutePath)
                     addOption("--extractor-retries", "1")
                     // v8: dump the full info dict so it can be saved
                     // and reused via --load-info-json at download

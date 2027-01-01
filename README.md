@@ -83,9 +83,17 @@ save it to `Downloads/SnapForge`.
   cancel action, so they continue when the UI is closed; queued items
   resume after an app restart and finished items move to Downloaded.
 - **Persistent warm engine**: yt-dlp runs in up to two background Python
-  workers that import it once (recycled after 25 jobs, stopped after 5
+  workers that import it once (recycled after 25 jobs, stopped after 15
   idle minutes) with transparent fallback to the cold process path.
   Link checks / searches / downloads skip interpreter and import startup.
+  Worker spawn/handshake/fallback events are logged under the
+  `SnapForgeEngine` logcat tag to diagnose slow checks.
+- **yt-dlp cache enabled**: link checks, searches and downloads share an
+  app-private yt-dlp cache (`cacheDir/yt-dlp`) so reusable extractor data
+  (signature functions, solver scripts) survives between jobs; link/search
+  socket timeout is 10 s. The warm daemon now uses the same
+  `packages/python` layout as youtubedl-android, so it actually starts on
+  devices instead of falling back cold.
 - **Complete FA/EN interface**: switch between Persian (RTL) and English
   (LTR) live from the home header or Settings; all dialogs, errors,
   digits and layout direction follow the selected language.
