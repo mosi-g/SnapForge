@@ -18,8 +18,9 @@ class FormatSpecTest {
     @Test
     fun videoFormatsCapHeightAndMergeToMp4() {
         val opts = FormatSpec.options(DownloadFormat.VIDEO_720, template, playlist = false)
-        val selector = optionValue(opts, "-f").orEmpty()
-        assertTrue(selector.contains("res:720"))
+        // v6: presets cap the short side via -S res:N instead of -f height<=.
+        assertTrue(optionValue(opts, "-S").orEmpty().contains("res:720"))
+        assertTrue(optionValue(opts, "-f").orEmpty().isNotBlank())
         assertEquals("mp4", optionValue(opts, "--merge-output-format"))
         assertTrue(hasFlag(opts, "--no-playlist"))
         assertEquals(template, optionValue(opts, "-o"))
