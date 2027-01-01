@@ -256,6 +256,20 @@ object AppIcons {
         )
     }
 
+    val Monitor: ImageVector by lazy {
+        icon(
+            "Monitor",
+            "M20 3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h6l-2 3h8l-2-3h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H4V5h16v11z",
+        )
+    }
+
+    val OpenExternal: ImageVector by lazy {
+        icon(
+            "OpenExternal",
+            "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
+        )
+    }
+
     val ArrowForward: ImageVector by lazy {
         icon(
             "ArrowForward",

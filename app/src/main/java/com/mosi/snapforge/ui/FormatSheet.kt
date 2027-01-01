@@ -367,7 +367,8 @@ fun FormatSheet(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "فهرست دقیق فرمت‌ها برای این لینک در دسترس نبود؛ یکی از گزینه‌های زیر را انتخاب کن.",
+                            "فهرست دقیق فرمت‌ها برای این لینک در دسترس نبود؛ یکی از گزینه‌های زیر را انتخاب کن. " +
+                                "اگر این محتوا DRM داشته باشد (فیلم پولی/اشتراکی)، هیچ‌کدام دانلود نمی‌شود و فقط پخش در سایت رسمی ممکن است.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

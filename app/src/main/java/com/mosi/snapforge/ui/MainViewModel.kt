@@ -15,6 +15,7 @@ import com.mosi.snapforge.data.ThemeMode
 import com.mosi.snapforge.engine.CookieStore
 import com.mosi.snapforge.engine.DownloadEngine
 import com.mosi.snapforge.engine.DownloadSelection
+import com.mosi.snapforge.engine.ErrorSupport
 import com.mosi.snapforge.engine.FormatSpec
 import com.mosi.snapforge.engine.MoreSite
 import com.mosi.snapforge.engine.SearchEngine
@@ -60,7 +61,7 @@ data class DownloadUiState(
     val engineMessage: String? = null,
     val statusMessage: String? = null,
     val error: String? = null,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val rememberChoice: Boolean = true,
     val lastMediaType: String? = null,
     val lastFormatId: String? = null,
@@ -166,7 +167,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------------
 
     fun rememberBrowserUrl(url: String) {
-        if (url.startsWith("http://") || url.startsWith("https://")) {
+        // START_URL is remembered too, so logging out / going to the
+        // start page does not restore the previous site next time.
+        if (url.startsWith("http://") || url.startsWith("https://") ||
+            url == com.mosi.snapforge.engine.BrowserSupport.START_URL
+        ) {
             lastBrowserUrl = url
         }
     }
@@ -905,21 +910,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun friendly(e: Throwable): String {
-        val lines = e.message?.lineSequence()
-            ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() }
-            ?.toList()
-            .orEmpty()
-        val message = (lines.lastOrNull() ?: e.javaClass.simpleName).take(400)
-        return when {
-            message.contains("Requested format is not available", ignoreCase = true) ->
-                "فرمت انتخاب‌شده در دسترس نیست؛ لطفاً از فهرست فرمت‌ها گزینه دیگری انتخاب کن یا موتور دانلود را به‌روز کن."
-            message.contains("No video formats found", ignoreCase = true) ->
-                "فرمت قابل دانلودی برای این لینک پیدا نشد."
-            else -> message
-        }
-    }
+    private fun friendly(e: Throwable): String =
+        ErrorSupport.friendly(e.message, e.javaClass.simpleName)
 
     override fun onCleared() {
         queueSignal.close()

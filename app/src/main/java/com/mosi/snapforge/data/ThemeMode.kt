@@ -7,6 +7,6 @@ enum class ThemeMode(val key: String) {
 
     companion object {
         fun fromKey(key: String?): ThemeMode =
-            entries.firstOrNull { it.key == key } ?: SYSTEM
+            entries.firstOrNull { it.key == key } ?: DARK
     }
 }

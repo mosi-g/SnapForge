@@ -538,17 +538,17 @@ private fun iconForKind(kind: HistoryKind): ImageVector = when (kind) {
 }
 
 private fun kindContainer(kind: HistoryKind): Color = when (kind) {
-    HistoryKind.VIDEO -> Color(0xFFE3F2FD)
-    HistoryKind.AUDIO -> Color(0xFFFCE4EC)
-    HistoryKind.IMAGE -> Color(0xFFEDE7F6)
-    HistoryKind.OTHER -> Color(0xFFECEFF1)
+    HistoryKind.VIDEO -> Color(0xFF3D060D)
+    HistoryKind.AUDIO -> Color(0xFF2E1F05)
+    HistoryKind.IMAGE -> Color(0xFF331A05)
+    HistoryKind.OTHER -> Color(0xFF241012)
 }
 
 private fun kindTint(kind: HistoryKind): Color = when (kind) {
-    HistoryKind.VIDEO -> Color(0xFF5B8DEF)
-    HistoryKind.AUDIO -> Color(0xFFE57394)
-    HistoryKind.IMAGE -> Color(0xFF9575CD)
-    HistoryKind.OTHER -> Color(0xFF78909C)
+    HistoryKind.VIDEO -> Color(0xFFFF5A4D)
+    HistoryKind.AUDIO -> Color(0xFFFFC53D)
+    HistoryKind.IMAGE -> Color(0xFFFF7A1A)
+    HistoryKind.OTHER -> Color(0xFFC9A79B)
 }
 
 @Composable

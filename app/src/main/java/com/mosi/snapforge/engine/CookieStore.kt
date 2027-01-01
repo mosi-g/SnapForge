@@ -91,6 +91,39 @@ object CookieStore {
         }.getOrNull()
     }
 
+    /**
+     * Imports a Netscape cookies.txt exported from a desktop browser into
+     * the WebView cookie jar. This is the workaround when Google blocks
+     * sign-in inside WebView: log in on desktop, export cookies, import
+     * here; yt-dlp then receives them through [export] as usual.
+     * Returns how many cookies were set (0 = nothing usable in the file).
+     * Cookie values are never logged.
+     */
+    fun importNetscape(text: String): Int {
+        val cookies = BrowserSupport.parseNetscapeCookieFile(text)
+        if (cookies.isEmpty()) return 0
+        return runCatching {
+            onMain {
+                val cm = CookieManager.getInstance()
+                cm.setAcceptCookie(true)
+                var count = 0
+                cookies.forEach { cookie ->
+                    val url = "https://${cookie.domain}${cookie.path}"
+                    val value = buildString {
+                        append(cookie.name).append('=').append(cookie.value)
+                        append("; Domain=").append(cookie.domain)
+                        append("; Path=").append(cookie.path)
+                        if (cookie.secure) append("; Secure")
+                    }
+                    cm.setCookie(url, value)
+                    count += 1
+                }
+                cm.flush()
+                count
+            }
+        }.getOrDefault(0)
+    }
+
     fun hasYouTubeLogin(context: Context): Boolean = runCatching {
         onMain {
             BrowserSupport.hasYouTubeLoginCookie(

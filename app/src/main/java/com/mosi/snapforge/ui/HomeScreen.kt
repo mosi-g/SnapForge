@@ -242,7 +242,7 @@ private fun HomeTabRow(active: SearchTab, onSelect: (SearchTab) -> Unit) {
 private fun BrowserCtaCard(onOpenBrowser: () -> Unit) {
     Surface(
         onClick = onOpenBrowser,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomEnd = 24.dp, bottomStart = 10.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier
@@ -277,7 +277,7 @@ private fun BrowserCtaCard(onOpenBrowser: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "ورود به یوتیوب و دانلود محتوای حساب کاربری",
+                    "مرور وب، ورود به حساب و دانلود از صفحه",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                     maxLines = 2,
@@ -305,39 +305,39 @@ private fun HeroWallpaper(modifier: Modifier = Modifier) {
         ),
     ) {
         WallTile(
-            AppIcons.Video, Color(0xFFDCEBFF), Color(0xFF5B8DEF),
+            AppIcons.Video, Color(0xFF3D060D), Color(0xFFFF5A4D),
             Modifier.align(Alignment.TopStart).offset(x = 18.dp, y = 6.dp).size(78.dp), -12f,
         )
         WallTile(
-            AppIcons.Music, Color(0xFFFFE0E8), Color(0xFFF27A9B),
+            AppIcons.Music, Color(0xFF2E1F05), Color(0xFFFFC53D),
             Modifier.align(Alignment.TopCenter).offset(x = (-36).dp, y = 20.dp).size(84.dp), 8f,
         )
         WallTile(
-            AppIcons.Share, Color(0xFFDFF5E1), Color(0xFF4CAF50),
+            AppIcons.Share, Color(0xFF331A05), Color(0xFFFF7A1A),
             Modifier.align(Alignment.TopEnd).offset(x = (-16).dp, y = 2.dp).size(76.dp), -8f,
         )
         WallTile(
-            AppIcons.Image, Color(0xFFECE3FF), Color(0xFF9C7BE8),
+            AppIcons.Image, Color(0xFF2A0A12), Color(0xFFFF8FA3),
             Modifier.align(Alignment.TopStart).offset(x = 96.dp, y = 86.dp).size(88.dp), 10f,
         )
         WallTile(
-            AppIcons.PlayArrow, Color(0xFFFFF3C4), Color(0xFFF5B800),
+            AppIcons.PlayArrow, Color(0xFF3A2405), Color(0xFFFFD166),
             Modifier.align(Alignment.TopCenter).offset(x = 44.dp, y = 96.dp).size(80.dp), -6f,
         )
         WallTile(
-            AppIcons.Chat, Color(0xFFDDF4F4), Color(0xFF3FA9B5),
+            AppIcons.Chat, Color(0xFF241012), Color(0xFFFF9E6B),
             Modifier.align(Alignment.TopEnd).offset(x = (-92).dp, y = 92.dp).size(84.dp), 12f,
         )
         WallTile(
-            AppIcons.DownloadArrow, Color(0xFFFFE8D2), Color(0xFFF2994A),
+            AppIcons.DownloadArrow, Color(0xFF3D0E06), Color(0xFFFF6B35),
             Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 174.dp).size(82.dp), 8f,
         )
         WallTile(
-            AppIcons.Globe, Color(0xFFE3F2FD), Color(0xFF5B8DEF),
+            AppIcons.Globe, Color(0xFF1F0D10), Color(0xFFFFC53D),
             Modifier.align(Alignment.TopEnd).offset(x = (-28).dp, y = 178.dp).size(78.dp), -10f,
         )
         WallTile(
-            AppIcons.Lock, Color(0xFFF3E5F5), Color(0xFFAB6BC0),
+            AppIcons.Lock, Color(0xFF2E1F05), Color(0xFFFFB703),
             Modifier.align(Alignment.TopCenter).offset(x = (-86).dp, y = 184.dp).size(74.dp), 6f,
         )
         Box(
@@ -366,7 +366,7 @@ private fun WallTile(
     Box(
         modifier = modifier
             .graphicsLayer(rotationZ = rotation, alpha = 0.55f)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 8.dp, bottomEnd = 20.dp, bottomStart = 8.dp))
             .background(container),
         contentAlignment = Alignment.Center,
     ) {

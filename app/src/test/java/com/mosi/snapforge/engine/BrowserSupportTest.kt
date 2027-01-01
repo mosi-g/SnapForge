@@ -22,10 +22,12 @@ class BrowserSupportTest {
             BrowserSupport.normalizeBrowserInput("youtube.com/watch?v=abc"),
         )
         assertEquals(
-            "https://m.youtube.com/results?search_query=persian%20music",
+            "https://www.google.com/search?q=persian%20music",
             BrowserSupport.normalizeBrowserInput("persian music"),
         )
-        assertEquals(BrowserSupport.HOME_URL, BrowserSupport.normalizeBrowserInput("   "))
+        // v5: blank input opens the neutral start page, not YouTube.
+        assertEquals(BrowserSupport.START_URL, BrowserSupport.normalizeBrowserInput("   "))
+        assertEquals("snapforge://start", BrowserSupport.HOME_URL)
     }
 
     @Test
@@ -83,5 +85,45 @@ class BrowserSupportTest {
         assertFalse(cookieLines.any { it.contains("\tSID\tduplicate") })
         assertTrue(cookieLines[0].contains("\t1815552000\t"))
         assertEquals("", BrowserSupport.buildNetscapeCookieFile(emptyList(), 1L))
+    }
+
+    @Test
+    fun netscapeCookieImportParsesAndSkipsJunk() {
+        val text = listOf(
+            "# Netscape HTTP Cookie File",
+            ".youtube.com\tTRUE\t/\tTRUE\t1893456000\tSAPISID\tabc123",
+            "#HttpOnly_.google.com\tTRUE\t/\tTRUE\t1893456000\tSID\txyz",
+            "not a cookie line",
+            "example.com\tFALSE\t/path\tFALSE\t0\tplain\tv=1",
+            "bad\tTRUE\t/\tTRUE\t0\tnope\tv",
+        ).joinToString("\n")
+        val cookies = BrowserSupport.parseNetscapeCookieFile(text)
+        assertEquals(3, cookies.size)
+        assertEquals("youtube.com", cookies[0].domain)
+        assertEquals("SAPISID", cookies[0].name)
+        assertTrue(cookies[0].secure)
+        assertEquals("google.com", cookies[1].domain)
+        assertEquals("/path", cookies[2].path)
+        assertEquals("v=1", cookies[2].value)
+        assertTrue(BrowserSupport.parseNetscapeCookieFile("").isEmpty())
+        assertTrue(BrowserSupport.parseNetscapeCookieFile("# only comments").isEmpty())
+    }
+
+    @Test
+    fun downloadDetectionByExtensionAndContentDisposition() {
+        assertTrue(BrowserSupport.looksLikeDownloadUrl("https://x.com/a/movie.MP4?token=1"))
+        assertTrue(BrowserSupport.looksLikeDownloadUrl("https://x.com/file.zip"))
+        assertFalse(BrowserSupport.looksLikeDownloadUrl("https://youtube.com/watch?v=abc"))
+        assertFalse(BrowserSupport.looksLikeDownloadUrl(null))
+        assertEquals(
+            "movie.mp4",
+            BrowserSupport.fileNameFromContentDisposition(
+                "attachment; filename=\"movie.mp4\"",
+            ),
+        )
+        assertEquals(
+            null,
+            BrowserSupport.fileNameFromContentDisposition("inline"),
+        )
     }
 }

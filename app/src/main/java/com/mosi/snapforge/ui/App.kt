@@ -24,11 +24,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,8 +47,10 @@ import com.mosi.snapforge.engine.BrowserSupport
 @Composable
 fun SnapForgeApp(vm: MainViewModel) {
     val state by vm.uiState.collectAsState()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var browserReturnTab by rememberSaveable { mutableIntStateOf(0) }
+    // v5: the app always opens on the home/search tab (tab 0), never on
+    // the browser/YouTube — so this is plain remember, not saveable.
+    var tab by remember { mutableIntStateOf(0) }
+    var browserReturnTab by remember { mutableIntStateOf(0) }
 
     val openBrowser: () -> Unit = {
         if (tab != 1) browserReturnTab = tab
@@ -91,7 +93,7 @@ fun SnapForgeApp(vm: MainViewModel) {
                             onOpenBrowser = openBrowser,
                         )
                         1 -> BrowserScreen(
-                            initialUrl = vm.lastBrowserUrl ?: BrowserSupport.HOME_URL,
+                            initialUrl = vm.lastBrowserUrl ?: BrowserSupport.START_URL,
                             onClose = closeBrowser,
                             onUseLink = { url ->
                                 tab = 0

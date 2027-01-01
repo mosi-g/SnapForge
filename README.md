@@ -1,7 +1,7 @@
 # SnapForge
 
 A clean-room, open-source (GPL-3.0) Android link downloader with a
-Persian-first, right-to-left Material 3 UI. Paste a video link or share
+Persian-first, right-to-left Material 3 UI (dark black/red/gold fiery theme). Paste a video link or share
 one from another app, inspect its title/thumbnail, choose a format and
 save it to `Downloads/SnapForge`.
 
@@ -15,14 +15,22 @@ save it to `Downloads/SnapForge`.
 ## Features
 
 - **Built-in browser**: a real full-screen WebView browser (available from
-  the bottom bar, the home header/hero card and Settings) with an address
-  bar (URLs or YouTube search), back/forward/home/reload controls, popup
-  handling, a persistent WebView cookie jar and a session status strip.
-  Log in to YouTube (or other sites) inside the app; cookies are exported
-  to a private Netscape cookie file and passed to yt-dlp with `--cookies`
-  for searches, link previews, channel loading and downloads. A **Use for
-  download** button sends the current page straight to SnapForge's link
-  preview. "Log out" clears all browser cookies.
+  the bottom bar, the home header/hero card and Settings). The app opens
+  on the home/search tab and the browser opens on a neutral local start
+  page — not YouTube. Address bar (URLs or web search), back/forward/
+  start/reload controls, desktop-mode toggle, download detection (direct
+  file links are offered to the downloader), popup handling, a persistent
+  WebView cookie jar and a session status strip. Log in to YouTube (or
+  other sites) inside the app; cookies are exported to a private Netscape
+  cookie file and passed to yt-dlp with `--cookies` for searches, link
+  previews, channel loading and downloads. Google sometimes blocks sign-in
+  inside WebView; the in-app login help explains this honestly and offers
+  importing a desktop-exported `cookies.txt` (Netscape format) or opening
+  the page in the system browser. A **Use for download** button sends the
+  current page straight to SnapForge's link preview. "Log out" clears all
+  browser cookies. GeckoView was evaluated and not adopted (see
+  `REVIEW-SnapForge-v5.md`): roughly +70–100 MB per ABI, no simple cookie
+  export for yt-dlp, and much higher build/update complexity.
 - **Site tabs** on the home screen: Search (links + YouTube search),
   YouTube, Music (YouTube Music songs), More (SoundCloud, Dailymotion,
   plus any other site by pasted/shared link) and Subs.
@@ -31,11 +39,13 @@ save it to `Downloads/SnapForge`.
   from the Subs tab. No account or sync.
 - Paste from clipboard or receive links via Android's share sheet; a
   shared link opens the format picker automatically.
-- **Refreshed yellow UI**: home header with a browser shortcut, pill site
-  tabs, pastel tile wallpaper with the SnapForge wordmark, pill search bar
-  with a yellow action button, browser call-to-action card, four bottom
-  tabs (Download / Browser / Library / Settings) with an active-pill icon
-  and active-download badge, and grouped Settings cards.
+- **Fiery dark UI (v5)**: same layout/composition as before, recolored
+  black/red/gold with flame-ish asymmetric corners — home header with a
+  browser shortcut, pill site tabs, ember tile wallpaper with the
+  SnapForge wordmark, pill search bar with a red action button, browser
+  call-to-action card, four bottom tabs (Download / Browser / Library /
+  Settings) with an active-pill icon and active-download badge, and
+  grouped Settings cards. Dark is the default theme for new installs.
 - **File sizes always in MB/GB**: format rows show the exact size when
   yt-dlp reports it or an estimated size (`≈`) from bitrate × duration
   (including an audio allowance for video-only DASH streams) — never KB or
@@ -113,7 +123,7 @@ save it to `Downloads/SnapForge`.
   browser URL and cookie hand-off to yt-dlp.
 - `ui/HomeScreen`, `BrowserScreen`, `FormatSheet`, `DownloadsScreen`,
   `SettingsScreen`, `ui/App.kt` — Persian RTL Material 3 screens and
-  navigation; `ui/Theme.kt` yellow theme and `ui/LineIcons.kt` outline
+  navigation; `ui/Theme.kt` fiery black/red/gold theme and `ui/LineIcons.kt` outline
   icon set drawn from Material path data.
 
 ## Android build
@@ -123,7 +133,7 @@ Requirements: JDK 21, Android SDK 36 (CI sets this up automatically).
 ```bash
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
-./gradlew :app:assembleRelease   # unsigned unless a signing config is added
+./gradlew :app:assembleRelease   # R8 minify + shrinkResources on; unsigned unless a signing config is added
 ```
 
 CI workflows:
@@ -154,7 +164,7 @@ GPL-3.0. See `LICENSE`. Third-party components:
 ## فارسی
 
 **SnapForge** یک دانلودر لینک متن‌باز با مجوز GPL-3.0 و رابط فارسی
-راست‌چین با ظاهر زرد الهام‌گرفته از SnapTube است. در تب‌های جستجو،
+راست‌چین با ظاهر تیره‌ی مشکی/قرمز/طلایی است. در تب‌های جستجو،
 یوتیوب، موسیقی، بیشتر و اشتراک‌ها جستجو کنید یا کانال‌ها را دنبال کنید؛
 لینک را بچسبانید یا از برنامه‌های دیگر اشتراک بگذارید. تب «مرورگر» یک
 مرورگر واقعی داخلی برای ورود به یوتیوب و سایت‌های دیگر است؛ کوکی‌های
