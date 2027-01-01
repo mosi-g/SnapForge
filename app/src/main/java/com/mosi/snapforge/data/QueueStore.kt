@@ -29,6 +29,9 @@ data class QueueItem(
     val allowUnplayable: Boolean = false,
     val customFileName: String? = null,
     val playlist: Boolean,
+    // v8: saved probe JSON for --load-info-json reuse (single video only;
+    // null for playlists and for items queued before v8).
+    val infoJsonPath: String? = null,
     val status: QueueStatus = QueueStatus.QUEUED,
     val progress: Float = 0f,
     val etaSeconds: Long = -1L,
@@ -65,6 +68,7 @@ class QueueStore(context: Context) {
                             allowUnplayable = o.optBoolean("allowUnplayable", false),
                             customFileName = o.nullableString("customFileName"),
                             playlist = o.optBoolean("playlist", false),
+                            infoJsonPath = o.nullableString("infoJsonPath"),
                             status = QueueStatus.fromKey(o.optString("status")),
                             progress = o.optDouble("progress", 0.0).toFloat(),
                             etaSeconds = o.optLong("etaSeconds", -1L),
@@ -95,6 +99,7 @@ class QueueStore(context: Context) {
                     put("allowUnplayable", item.allowUnplayable)
                     put("customFileName", item.customFileName ?: JSONObject.NULL)
                     put("playlist", item.playlist)
+                    put("infoJsonPath", item.infoJsonPath ?: JSONObject.NULL)
                     put("status", item.status.key)
                     put("progress", item.progress.toDouble())
                     put("etaSeconds", item.etaSeconds)
@@ -104,7 +109,10 @@ class QueueStore(context: Context) {
                 }
             )
         }
-        prefs.edit().putString(KEY, arr.toString()).apply()
+        // commit(), not apply(): the queue must survive the process being
+        // killed right after enqueue/cancel (foreground-service downloads
+        // are expected to outlive the UI, and a lost write loses the job).
+        prefs.edit().putString(KEY, arr.toString()).commit()
     }
 
     private fun JSONObject.nullableString(name: String): String? {

@@ -19,7 +19,7 @@ class FormatSpecTest {
     fun videoFormatsCapHeightAndMergeToMp4() {
         val opts = FormatSpec.options(DownloadFormat.VIDEO_720, template, playlist = false)
         val selector = optionValue(opts, "-f").orEmpty()
-        assertTrue(selector.contains("height<=720"))
+        assertTrue(selector.contains("res:720"))
         assertEquals("mp4", optionValue(opts, "--merge-output-format"))
         assertTrue(hasFlag(opts, "--no-playlist"))
         assertEquals(template, optionValue(opts, "-o"))
@@ -86,7 +86,7 @@ class FormatSpecTest {
         )
         val presetOpts = FormatSpec.optionsForSelection(preset, template, playlist = false)
         assertTrue(hasFlag(presetOpts, "--allow-unplayable-formats"))
-        assertTrue(optionValue(presetOpts, "-f").orEmpty().contains("height<=720"))
+        assertTrue(optionValue(presetOpts, "-S").orEmpty().contains("res:720"))
     }
 
     @Test
@@ -107,7 +107,7 @@ class FormatSpecTest {
     fun presetSelectionFallsBackToPresetOptions() {
         val selection = DownloadSelection(label = "ویدیو 720p", presetKey = "video_720")
         val opts = FormatSpec.optionsForSelection(selection, template, playlist = true)
-        assertTrue(optionValue(opts, "-f").orEmpty().contains("height<=720"))
+        assertTrue(optionValue(opts, "-S").orEmpty().contains("res:720"))
         assertEquals("mp4", optionValue(opts, "--merge-output-format"))
         assertFalse(hasFlag(opts, "--no-playlist"))
     }
@@ -233,6 +233,24 @@ class FormatSpecTest {
         assertEquals("jpg", optionValue(opts, "--convert-thumbnails"))
         assertTrue(hasFlag(opts, "--no-playlist"))
         assertEquals("thumbnail", DownloadFormat.fromKey("thumbnail").key)
+    }
+
+    @Test
+    fun downloadOptionsDisableAutomaticRetries() {
+        // v8: network/login errors are a no-retry class; yt-dlp internal
+        // retries are 0 for presets and exact-format selections alike.
+        val preset = FormatSpec.options(DownloadFormat.VIDEO_720, template, playlist = false)
+        assertEquals("0", optionValue(preset, "--retries"))
+        assertEquals("0", optionValue(preset, "--fragment-retries"))
+        assertEquals("0", optionValue(preset, "--extractor-retries"))
+        val exact = FormatSpec.optionsForSelection(
+            DownloadSelection(label = "720p", formatSelector = "136+140"),
+            template,
+            playlist = false,
+        )
+        assertEquals("0", optionValue(exact, "--retries"))
+        assertEquals("0", optionValue(exact, "--fragment-retries"))
+        assertEquals("0", optionValue(exact, "--extractor-retries"))
     }
 
     @Test

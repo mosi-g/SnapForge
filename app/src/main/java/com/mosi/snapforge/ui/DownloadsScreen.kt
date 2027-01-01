@@ -52,16 +52,25 @@ import com.mosi.snapforge.data.QueueItem
 import com.mosi.snapforge.data.QueueStatus
 import kotlin.math.roundToInt
 
-private enum class HistoryFilter(val label: String, val kind: HistoryKind?) {
-    ALL("همه", null),
-    VIDEO("ویدیو", HistoryKind.VIDEO),
-    AUDIO("صدا", HistoryKind.AUDIO),
-    IMAGE("تصویر", HistoryKind.IMAGE),
-    OTHER("فایل", HistoryKind.OTHER),
+private enum class HistoryFilter(val kind: HistoryKind?) {
+    ALL(null),
+    VIDEO(HistoryKind.VIDEO),
+    AUDIO(HistoryKind.AUDIO),
+    IMAGE(HistoryKind.IMAGE),
+    OTHER(HistoryKind.OTHER),
+}
+
+private fun HistoryFilter.label(strings: SnapStrings): String = when (this) {
+    HistoryFilter.ALL -> strings.all
+    HistoryFilter.VIDEO -> strings.video
+    HistoryFilter.AUDIO -> strings.audio
+    HistoryFilter.IMAGE -> strings.picture
+    HistoryFilter.OTHER -> strings.file
 }
 
 @Composable
 fun DownloadsScreen(state: DownloadUiState, vm: MainViewModel) {
+    val strings = LocalStrings.current
     val context = LocalContext.current
     val active = state.activeDownloads
     val failed = state.failedDownloads
@@ -69,6 +78,11 @@ fun DownloadsScreen(state: DownloadUiState, vm: MainViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
     var confirmClear by remember { mutableStateOf(false) }
+    // Android 8/9 retry also needs the storage permission first.
+    val storageGate = rememberLegacyStorageGate {
+        vm.reportError(strings.storageDenied)
+    }
+    val onRetry: (String) -> Unit = { id -> storageGate { vm.retryQueueItem(id) } }
 
     val queryText = query.trim()
     val filteredHistory = state.history.filter { item ->
@@ -103,18 +117,18 @@ fun DownloadsScreen(state: DownloadUiState, vm: MainViewModel) {
         ) {
             if (active.isNotEmpty()) {
                 item(key = "active-header") {
-                    SectionTitle("در حال دانلود (${faNum(active.size)})")
+                    SectionTitle(strings.downloadingCount(active.size))
                 }
                 items(active, key = { "queue-${it.id}" }) { item ->
-                    DownloadingRow(item = item, vm = vm, failed = false)
+                    DownloadingRow(item = item, vm = vm, failed = false, onRetry = onRetry)
                 }
             }
             if (failed.isNotEmpty()) {
                 item(key = "failed-header") {
-                    SectionTitle("ناموفق (${faNum(failed.size)})")
+                    SectionTitle(strings.failedCount(failed.size))
                 }
                 items(failed, key = { "failed-${it.id}" }) { item ->
-                    DownloadingRow(item = item, vm = vm, failed = true)
+                    DownloadingRow(item = item, vm = vm, failed = true, onRetry = onRetry)
                 }
             }
 
@@ -141,7 +155,7 @@ fun DownloadsScreen(state: DownloadUiState, vm: MainViewModel) {
                             .padding(bottom = 6.dp),
                         singleLine = true,
                         shape = RoundedCornerShape(50),
-                        placeholder = { Text("جستجو در دانلودها") },
+                        placeholder = { Text(strings.searchInDownloads) },
                         leadingIcon = {
                             Icon(
                                 AppIcons.Search,
@@ -154,7 +168,7 @@ fun DownloadsScreen(state: DownloadUiState, vm: MainViewModel) {
                                 IconButton(onClick = { query = "" }) {
                                     Icon(
                                         AppIcons.Close,
-                                        contentDescription = "پاک کردن جستجو",
+                                        contentDescription = strings.clearSearch,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -170,17 +184,17 @@ fun DownloadsScreen(state: DownloadUiState, vm: MainViewModel) {
                         state.history.isEmpty() && active.isEmpty() && failed.isEmpty() ->
                             EmptyDownloads()
                         state.history.isEmpty() ->
-                            SmallEmpty("هنوز فایلی کامل نشده است؛ پس از پایان دانلود این‌جا ظاهر می‌شود.")
+                            SmallEmpty(strings.noCompletedYet)
                         else ->
-                            SmallEmpty("موردی با این جستجو یا فیلتر پیدا نشد.")
+                            SmallEmpty(strings.noMatchSearchFilter)
                     }
                 }
             } else {
                 items(filteredHistory, key = { "history-${it.id}" }) { item ->
                     HistoryRow(
                         item = item,
-                        onOpen = { openDownloadedFile(context, item.path) },
-                        onShare = { shareDownloadedFile(context, item.path) },
+                        onOpen = { openDownloadedFile(context, strings, item.path) },
+                        onShare = { shareDownloadedFile(context, strings, item.path) },
                         onDelete = { vm.removeHistory(item.id) },
                     )
                 }
@@ -220,6 +234,7 @@ private fun DownloadedHeader(
     onSelectFilter: (HistoryFilter) -> Unit,
     onRequestClear: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     var filterMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -228,7 +243,7 @@ private fun DownloadedHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "دانلودشده‌ها",
+            strings.downloaded,
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
@@ -236,7 +251,7 @@ private fun DownloadedHeader(
             IconButton(onClick = { filterMenu = true }) {
                 Icon(
                     AppIcons.Filter,
-                    contentDescription = "فیلتر",
+                    contentDescription = strings.filter,
                     tint = if (filter != HistoryFilter.ALL) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurface,
                 )
@@ -259,7 +274,7 @@ private fun DownloadedHeader(
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Text(option.label)
+                                Text(option.label(strings))
                             }
                         },
                         onClick = {
@@ -273,7 +288,7 @@ private fun DownloadedHeader(
         IconButton(onClick = onRequestClear, enabled = !historyEmpty) {
             Icon(
                 AppIcons.Delete,
-                contentDescription = "پاک کردن تاریخچه",
+                contentDescription = strings.clearHistory,
                 tint = if (historyEmpty) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                 else MaterialTheme.colorScheme.onSurface,
             )
@@ -281,7 +296,7 @@ private fun DownloadedHeader(
         IconButton(onClick = onToggleSearch) {
             Icon(
                 if (showSearch) AppIcons.Close else AppIcons.Search,
-                contentDescription = if (showSearch) "بستن جستجو" else "جستجو",
+                contentDescription = if (showSearch) strings.closeSearch else strings.search,
                 tint = if (showSearch) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
             )
@@ -290,9 +305,10 @@ private fun DownloadedHeader(
 }
 
 @Composable
-private fun DownloadingRow(item: QueueItem, vm: MainViewModel, failed: Boolean) {
+private fun DownloadingRow(item: QueueItem, vm: MainViewModel, failed: Boolean, onRetry: (String) -> Unit) {
+    val strings = LocalStrings.current
     val kind = mediaKind(null, item.formatLabel)
-    val percent = faNum(item.progress.roundToInt().coerceIn(0, 100)) + "٪"
+    val percent = strings.percent(item.progress.roundToInt().coerceIn(0, 100))
     val progress = if (item.status == QueueStatus.DOWNLOADING) {
         (item.progress / 100f).coerceIn(0f, 1f)
     } else {
@@ -300,13 +316,13 @@ private fun DownloadingRow(item: QueueItem, vm: MainViewModel, failed: Boolean) 
     }
     val statusText = when (item.status) {
         QueueStatus.DOWNLOADING -> if (item.etaSeconds > 0) {
-            "در حال دانلود • ${faNum(item.etaSeconds)} ثانیه"
+            strings.downloadingWithEta(item.etaSeconds)
         } else {
-            "در حال دانلود…"
+            strings.downloadingEllipsis
         }
-        QueueStatus.QUEUED -> "در انتظار نوبت"
-        QueueStatus.FAILED -> item.message?.takeIf { it.isNotBlank() } ?: "ناموفق"
-        QueueStatus.CANCELED -> "لغو شد"
+        QueueStatus.QUEUED -> strings.queuedWaiting
+        QueueStatus.FAILED -> item.message?.takeIf { it.isNotBlank() } ?: strings.failed
+        QueueStatus.CANCELED -> strings.canceled
     }
     val statusColor = if (item.status == QueueStatus.FAILED) {
         MaterialTheme.colorScheme.error
@@ -365,24 +381,24 @@ private fun DownloadingRow(item: QueueItem, vm: MainViewModel, failed: Boolean) 
                 when {
                     failed || item.status == QueueStatus.FAILED || item.status == QueueStatus.CANCELED -> {
                         SnapTextButton(
-                            text = "تلاش دوباره",
-                            onClick = { vm.retryQueueItem(item.id) },
+                            text = strings.retry,
+                            onClick = { onRetry(item.id) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         )
                         SnapTextButton(
-                            text = "حذف",
+                            text = strings.delete,
                             onClick = { vm.cancelQueueItem(item.id) },
                             contentColor = MaterialTheme.colorScheme.error,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                     item.status == QueueStatus.QUEUED -> SnapTextButton(
-                        text = "حذف از صف",
+                        text = strings.removeFromQueue,
                         onClick = { vm.cancelQueueItem(item.id) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     )
                     else -> SnapTextButton(
-                        text = "لغو",
+                        text = strings.cancelDownload,
                         onClick = { vm.cancelQueueItem(item.id) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     )
@@ -408,12 +424,13 @@ private fun HistoryRow(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     val kind = historyKind(item)
     var menuOpen by remember { mutableStateOf(false) }
     val meta = buildString {
-        append(historyKindLabel(kind))
+        append(historyKindLabel(strings, kind))
         append(" | ")
-        append(formatBytes(item.sizeBytes))
+        append(formatBytes(strings, item.sizeBytes))
     }
     Row(
         modifier = Modifier
@@ -466,7 +483,7 @@ private fun HistoryRow(
             ) {
                 Icon(
                     AppIcons.MoreVert,
-                    contentDescription = "گزینه‌ها",
+                    contentDescription = strings.options,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -475,14 +492,14 @@ private fun HistoryRow(
                 onDismissRequest = { menuOpen = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text("باز کردن") },
+                    text = { Text(strings.open) },
                     onClick = {
                         menuOpen = false
                         onOpen()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("اشتراک‌گذاری") },
+                    text = { Text(strings.share) },
                     onClick = {
                         menuOpen = false
                         onShare()
@@ -490,7 +507,7 @@ private fun HistoryRow(
                 )
                 DropdownMenuItem(
                     text = {
-                        Text("حذف از تاریخچه", color = MaterialTheme.colorScheme.error)
+                        Text(strings.deleteFromHistory, color = MaterialTheme.colorScheme.error)
                     },
                     onClick = {
                         menuOpen = false
@@ -553,6 +570,7 @@ private fun kindTint(kind: HistoryKind): Color = when (kind) {
 
 @Composable
 private fun EmptyDownloads() {
+    val strings = LocalStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -574,10 +592,10 @@ private fun EmptyDownloads() {
             )
         }
         Spacer(Modifier.height(14.dp))
-        Text("هنوز دانلودی نداری", style = MaterialTheme.typography.titleMedium)
+        Text(strings.noDownloadsYet, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            "از تب دانلود یک لینک را بررسی کن، فرمت دقیق را انتخاب کن و به صف اضافه کن.",
+            strings.noDownloadsHint,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -603,24 +621,20 @@ private fun ClearHistoryDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("پاک کردن تاریخچه") },
-        text = {
-            Text(
-                "همه ${faNum(count)} مورد از تاریخچه دانلود پاک شود؟ " +
-                    "فایل‌های ذخیره‌شده روی حافظه حذف نمی‌شوند."
-            )
-        },
+        title = { Text(strings.clearHistory) },
+        text = { Text(strings.clearHistoryBody(count)) },
         confirmButton = {
             SnapTextButton(
-                text = "پاک کردن",
+                text = strings.clear,
                 onClick = onConfirm,
                 contentColor = MaterialTheme.colorScheme.error,
             )
         },
         dismissButton = {
-            SnapTextButton(text = "انصراف", onClick = onDismiss)
+            SnapTextButton(text = strings.cancel, onClick = onDismiss)
         },
     )
 }

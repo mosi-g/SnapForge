@@ -51,7 +51,13 @@ data class ExactFormat(
     val selector: String,
     val audioOnly: Boolean,
     val mergeOutputFormat: String?,
-)
+) {
+    /** Quality number users expect: short side, so 1080x1920 vertical = 1080p, not 1920p. */
+    val quality: Int get() = when {
+        width > 0 && height > 0 -> minOf(width, height)
+        else -> maxOf(width, height)
+    }
+}
 
 /** A complete download request chosen from the format sheet or a preset. */
 data class DownloadSelection(
@@ -262,7 +268,8 @@ object FormatSpec {
             }
         }
 
-        val videoOrder = compareByDescending<ExactFormat> { it.height }
+        val videoOrder = compareByDescending<ExactFormat> { it.quality }
+            .thenByDescending { it.width.toLong() * it.height }
             .thenByDescending { it.fps }
             .thenByDescending { it.ext == "mp4" }
             .thenByDescending { it.bitrateKbps }
@@ -332,15 +339,33 @@ object FormatSpec {
         opts += FormatOption("-o", outputTemplate)
         opts += FormatOption("--newline")
         opts += FormatOption("--no-mtime")
+        // Faster start/transfer: parallel DASH/HLS fragments, chunked HTTP
+        // (avoids YouTube throttling on long single connections).
+        // v8 retry policy: retries are 0. Network/login failures are a
+        // no-retry class (see ErrorSupport) — yt-dlp cannot know the
+        // error class before it runs, so its internal retries are off
+        // entirely and a dead route or login wall fails fast instead of
+        // hanging through retry rounds. Trade-off, stated plainly: one
+        // dropped fragment now fails the download; the manual retry
+        // button resumes from the .part file instead of starting over.
+        opts += FormatOption("--concurrent-fragments", "4")
+        opts += FormatOption("--http-chunk-size", "10M")
+        opts += FormatOption("--socket-timeout", "20")
+        opts += FormatOption("--retries", "0")
+        opts += FormatOption("--fragment-retries", "0")
+        opts += FormatOption("--extractor-retries", "0")
+        opts += FormatOption("--no-warnings")
         if (!playlist) opts += FormatOption("--no-playlist")
         return opts
     }
 
     private fun addVideo(opts: MutableList<FormatOption>, height: Int) {
+        // res: caps the SHORT side, so vertical 1080x1920 counts as 1080p
+        // (a height<= filter would wrongly exclude it).
+        opts += FormatOption("-S", "res:$height")
         opts += FormatOption(
             "-f",
-            "bestvideo[height<=$height][ext=mp4]+bestaudio[ext=m4a]/" +
-                "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best",
+            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best",
         )
         opts += FormatOption("--merge-output-format", "mp4")
     }

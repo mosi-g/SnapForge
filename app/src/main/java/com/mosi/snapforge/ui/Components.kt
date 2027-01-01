@@ -51,7 +51,7 @@ fun MessageCard(message: String, isError: Boolean, onDismiss: () -> Unit) {
                 color = if (isError) MaterialTheme.colorScheme.onErrorContainer
                 else MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            SnapTextButton(text = "بستن", onClick = onDismiss)
+            SnapTextButton(text = LocalStrings.current.closePlain, onClick = onDismiss)
         }
     }
 }

@@ -1,6 +1,6 @@
 package com.mosi.snapforge.engine
 
-import com.yausername.youtubedl_android.YoutubeDL
+import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,6 +45,7 @@ data class SearchPage(
 object SearchEngine {
 
     fun search(
+        context: Context,
         tab: SearchTab,
         query: String,
         moreSite: MoreSite = MoreSite.SOUNDCLOUD,
@@ -67,12 +68,12 @@ object SearchEngine {
             }
             SearchTab.SUBS -> error("subscriptions do not search")
         }
-        return executePlaylist(target, limit, cookiePath)
+        return executePlaylist(context, target, limit, cookiePath)
     }
 
-    fun channelLatest(url: String, limit: Int = 12, cookiePath: String? = null): SearchPage {
+    fun channelLatest(context: Context, url: String, limit: Int = 12, cookiePath: String? = null): SearchPage {
         val target = normalizeChannelUrl(url) ?: error("invalid channel URL")
-        return executePlaylist(target, limit, cookiePath)
+        return executePlaylist(context, target, limit, cookiePath)
     }
 
     /**
@@ -93,7 +94,7 @@ object SearchEngine {
         return raw.substringBefore('#').substringBefore('?').trimEnd('/')
     }
 
-    private fun executePlaylist(target: String, limit: Int, cookiePath: String?): SearchPage {
+    private fun executePlaylist(context: Context, target: String, limit: Int, cookiePath: String?): SearchPage {
         val safeLimit = limit.coerceIn(1, 30)
         val request = YoutubeDLRequest(target)
         request.addOption("--dump-single-json")
@@ -101,8 +102,13 @@ object SearchEngine {
         request.addOption("--playlist-end", safeLimit)
         request.addOption("--ignore-errors")
         request.addOption("--no-warnings")
+        request.addOption("--socket-timeout", "15")
+        // v8: no automatic retries for network/login errors (fail fast).
+        request.addOption("--retries", "0")
+        request.addOption("--extractor-retries", "0")
         cookiePath?.takeIf { it.isNotBlank() }?.let { request.addOption("--cookies", it) }
-        val response = YoutubeDL.getInstance().execute(request)
+        // v10: warm persistent engine, cold fallback inside.
+        val response = PersistentEngine.execute(context, request)
         return parseResponse(response.out, safeLimit)
     }
 

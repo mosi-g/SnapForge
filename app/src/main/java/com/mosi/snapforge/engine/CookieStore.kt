@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -14,7 +15,13 @@ import java.util.concurrent.TimeUnit
  * that yt-dlp can consume with `--cookies`. Cookie values are never logged.
  */
 object CookieStore {
+    // Legacy single shared file (pre-v8). New exports are per-job files
+    // (browser_cookies-<uuid>.txt) so each job can delete its own cookie
+    // file in a finally block without racing a parallel probe/download
+    // that is still reading its copy.
     private const val FILE_NAME = "browser_cookies.txt"
+    private const val JOB_FILE_PREFIX = "browser_cookies-"
+    private const val STALE_JOB_FILE_MS = 24L * 60L * 60L * 1000L
     private val lock = Any()
 
     @Volatile
@@ -32,8 +39,11 @@ object CookieStore {
 
     /**
      * Writes the current WebView cookies (including any visited/extra URLs)
-     * to a private file and returns it, or null when there is nothing to
-     * export or the export failed.
+     * to a private per-job file and returns it, or null when there is
+     * nothing to export or the export failed. The caller owns the file and
+     * MUST pass it to [deleteExported] in a finally block after the job
+     * (probe/search/download) finishes, so session cookies do not sit on
+     * disk between jobs.
      */
     fun export(context: Context, extraUrls: List<String> = emptyList()): File? = synchronized(lock) {
         runCatching {
@@ -68,13 +78,14 @@ object CookieStore {
                 snapshots = snapshots,
                 nowSeconds = System.currentTimeMillis() / 1000L,
             )
-            val file = File(app.filesDir, FILE_NAME)
-            val temp = File(app.filesDir, "$FILE_NAME.tmp")
+            sweepStaleJobFiles(app)
+            // A legacy shared file from an older version must not linger.
+            shred(File(app.filesDir, FILE_NAME))
             if (content.isBlank()) {
-                file.delete()
-                temp.delete()
                 null
             } else {
+                val file = File(app.filesDir, "$JOB_FILE_PREFIX${UUID.randomUUID()}.txt")
+                val temp = File(app.filesDir, file.name + ".tmp")
                 temp.writeText(content)
                 if (!temp.renameTo(file)) {
                     file.writeText(content)
@@ -82,7 +93,7 @@ object CookieStore {
                 }
                 // A logout may have happened while the file was being written.
                 if (startEpoch != epoch) {
-                    file.delete()
+                    shred(file)
                     null
                 } else {
                     file
@@ -152,8 +163,74 @@ object CookieStore {
                 }
             }
         }
-        File(app.filesDir, FILE_NAME).delete()
-        File(app.filesDir, "$FILE_NAME.tmp").delete()
+        deleteAllExported(app)
+    }
+
+    /**
+     * Deletes one per-job cookie file exported by [export]. Call in a
+     * finally block after every probe/search/download job. Only files this
+     * object created inside the private files dir are touched; anything
+     * else is ignored, so a stray path can never delete user files.
+     */
+    fun deleteExported(context: Context, path: String?) {
+        if (path.isNullOrBlank()) return
+        runCatching {
+            val app = context.applicationContext
+            val file = File(path)
+            val parent = file.canonicalFile.parentFile
+            if (parent == null || parent != app.filesDir.canonicalFile) return
+            if (!isExportedName(file.name)) return
+            shred(file)
+            shred(File(app.filesDir, file.name + ".tmp"))
+        }
+    }
+
+    private fun isExportedName(name: String): Boolean =
+        name == FILE_NAME || name == "$FILE_NAME.tmp" ||
+            (name.startsWith(JOB_FILE_PREFIX) &&
+                (name.endsWith(".txt") || name.endsWith(".txt.tmp")))
+
+    private fun deleteAllExported(app: Context) {
+        runCatching {
+            app.filesDir.listFiles()?.forEach { file ->
+                if (file.isFile && isExportedName(file.name)) shred(file)
+            }
+        }
+    }
+
+    /** Removes job files orphaned by a process kill; never touches fresh ones. */
+    private fun sweepStaleJobFiles(app: Context) {
+        runCatching {
+            val cutoff = System.currentTimeMillis() - STALE_JOB_FILE_MS
+            app.filesDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.startsWith(JOB_FILE_PREFIX) &&
+                    file.lastModified() < cutoff
+                ) {
+                    shred(file)
+                }
+            }
+        }
+    }
+
+    /** Best-effort overwrite before delete: cookie files are credentials. */
+    private fun shred(file: File) {
+        runCatching {
+            if (file.isFile) {
+                val length = file.length()
+                if (length in 1..(4L * 1024L * 1024L)) {
+                    file.outputStream().use { out ->
+                        val zeros = ByteArray(4096)
+                        var remaining = length
+                        while (remaining > 0) {
+                            val chunk = minOf(remaining, zeros.size.toLong()).toInt()
+                            out.write(zeros, 0, chunk)
+                            remaining -= chunk
+                        }
+                    }
+                }
+            }
+            file.delete()
+        }
     }
 
     private fun <T> onMain(block: () -> T): T {

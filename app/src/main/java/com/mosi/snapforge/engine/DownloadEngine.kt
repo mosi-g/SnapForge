@@ -5,6 +5,7 @@ import android.os.Environment
 import com.mosi.snapforge.R
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
+import java.util.concurrent.atomic.AtomicBoolean
 import java.io.File
 
 /**
@@ -18,6 +19,22 @@ object DownloadEngine {
     private const val ENGINE_PREFS = "snapforge_engine"
     private const val YTDLP_PREFS = "youtubedl-android"
     private const val KEY_BUNDLED_YTDLP = "bundled_ytdlp_version"
+
+    private val prewarmStarted = AtomicBoolean(false)
+
+    /**
+     * v10: fire-and-forget warm-up from Application.onCreate, in
+     * parallel with the first screen. Unpacks Python/yt-dlp/FFmpeg,
+     * then spawns one persistent engine worker (see
+     * [PersistentEngine]) so yt-dlp is already imported when the
+     * first link check arrives. Never blocks the UI, never surfaces
+     * errors; if the warm worker cannot start, jobs transparently
+     * use the cold process path as before.
+     */
+    fun prewarm(context: Context) {
+        if (!prewarmStarted.compareAndSet(false, true)) return
+        PersistentEngine.warm(context)
+    }
 
     /** Unpacks the bundled Python/yt-dlp/FFmpeg payloads once per process. */
     fun ensureReady(context: Context) {
@@ -81,6 +98,9 @@ object DownloadEngine {
 
     fun update(context: Context): YoutubeDL.UpdateStatus? {
         ensureReady(context)
+        // Warm workers hold the old yt-dlp imported in memory; kill
+        // them so the next job respawns on the updated zipapp.
+        PersistentEngine.shutdown()
         return YoutubeDL.getInstance()
             .updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
     }

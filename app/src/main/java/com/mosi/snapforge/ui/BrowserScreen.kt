@@ -1,25 +1,13 @@
 package com.mosi.snapforge.ui
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.net.http.SslError
-import android.os.Message
-import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.SslErrorHandler
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -72,39 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mosi.snapforge.engine.BrowserSupport
 import com.mosi.snapforge.engine.CookieStore
-
-private const val CHROME_MOBILE_UA =
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/131.0.0.0 Mobile Safari/537.36"
-
-private const val CHROME_DESKTOP_UA =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/131.0.0.0 Safari/537.36"
-
-/** Neutral local start page (v5): the browser no longer opens on YouTube. */
-private const val START_PAGE_HTML = """
-<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-body{background:#070203;color:#FFF1E6;font-family:sans-serif;margin:0;padding:32px 20px;text-align:center}
-h1{color:#FFC53D;font-size:30px;margin:8px 0 4px}
-p{color:#C9A79B;font-size:14px;line-height:1.9}
-a{display:block;margin:12px auto;max-width:340px;padding:15px;border-radius:20px 8px 20px 8px;
-background:#1A0A0C;color:#FFF1E6;text-decoration:none;font-size:16px;border:1px solid #5A2A2E}
-a b{color:#FF5A4D}
-</style></head><body>
-<h1>SnapForge</h1>
-<p>نشانی سایت یا عبارت جستجو را بالا وارد کن،<br>یا یکی از این‌ها را باز کن:</p>
-<a href="https://m.youtube.com/"><b>●</b> یوتیوب</a>
-<a href="https://music.youtube.com/"><b>●</b> یوتیوب موزیک</a>
-<a href="https://soundcloud.com/"><b>●</b> ساندکلاد</a>
-<a href="https://www.dailymotion.com/"><b>●</b> دیلی‌موشن</a>
-<a href="https://www.google.com/"><b>●</b> گوگل</a>
-<p>بعد از باز شدن ویدیو، دکمه‌ی «استفاده برای دانلود» پایین صفحه را بزن.</p>
-</body></html>
-"""
-
-private data class PendingDownload(val url: String, val fileName: String?)
+import com.mosi.snapforge.engine.LinkGuard
 
 /**
  * Full-screen in-app browser (WebView; see REVIEW-SnapForge-v5.md for why
@@ -112,7 +66,6 @@ private data class PendingDownload(val url: String, val fileName: String?)
  * restarts; CookieStore converts those cookies into a private Netscape
  * file that yt-dlp uses for authenticated metadata/downloads.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun BrowserScreen(
     initialUrl: String,
@@ -121,6 +74,8 @@ fun BrowserScreen(
     onUrlChanged: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
+    val pageBackground = MaterialTheme.colorScheme.background
     val focusManager = LocalFocusManager.current
     val startOnWeb = remember {
         initialUrl.takeIf { it.startsWith("http://") || it.startsWith("https://") }
@@ -137,57 +92,23 @@ fun BrowserScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showLoginHelp by remember { mutableStateOf(false) }
     var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
+    var pendingExternal by remember { mutableStateOf<PendingExternal?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var desktopMode by rememberSaveable { mutableStateOf(false) }
     val latestOnUrlChanged = rememberUpdatedState(onUrlChanged)
 
-    val webView = remember(context) {
-        CookieManager.getInstance().setAcceptCookie(true)
-        WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            settings.setSupportZoom(true)
-            settings.builtInZoomControls = true
-            settings.displayZoomControls = false
-            settings.javaScriptCanOpenWindowsAutomatically = true
-            settings.setSupportMultipleWindows(true)
-            settings.mediaPlaybackRequiresUserGesture = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            settings.safeBrowsingEnabled = true
-            settings.setGeolocationEnabled(false)
-            settings.loadsImagesAutomatically = true
-            settings.textZoom = 100
-            // Google blocks sign-in from WebView's default "; wv" UA. Strip
-            // the WebView markers so the login page sees a regular Chrome
-            // mobile browser, with a fixed fallback for unusual OEM builds.
-            // (Best-effort only: Google may still block it — see login help.)
-            val defaultUa = settings.userAgentString.orEmpty()
-            val cleanedUa = defaultUa.replace("; wv", "").replace(" Version/4.0", "")
-            settings.userAgentString = if (cleanedUa.contains("Chrome/")) {
-                cleanedUa
-            } else {
-                CHROME_MOBILE_UA
-            }
-            setBackgroundColor(0xFF070203.toInt())
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        }
-    }
+    val webView = remember(context) { createBrowserWebView(context, pageBackground) }
     val mobileUa = remember(webView) { webView.settings.userAgentString }
 
-    fun openExternal(url: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }.onFailure {
-            notice = "برنامه‌ای برای باز کردن این لینک پیدا نشد."
-        }
-    }
+    val linkGate = BrowserLinkGate(
+        context = context,
+        strings = strings,
+        onNotice = { notice = it },
+        onPendingDownload = { pendingDownload = it },
+        onPendingExternal = { pendingExternal = it },
+    )
+    fun openExternal(url: String) = linkGate.openExternal(url)
+    fun handleNavigation(url: String?): Boolean = linkGate.handleNavigation(url)
 
     fun loadStartPage() {
         currentUrl = BrowserSupport.START_URL
@@ -197,16 +118,22 @@ fun BrowserScreen(
         loading = false
         latestOnUrlChanged.value(BrowserSupport.START_URL)
         focusManager.clearFocus()
-        webView.loadDataWithBaseURL(
-            "https://snapforge.local/",
-            START_PAGE_HTML,
-            "text/html",
-            "UTF-8",
-            null,
-        )
+        // Native start page is drawn over the WebView; keep it blank.
+        webView.loadUrl("about:blank")
     }
 
     fun loadUrl(raw: String) {
+        val typedScheme = LinkGuard.schemeOf(raw.trim())
+        // "localhost:8080" is host:port, not a scheme; only route typed
+        // input through the gate for real schemes (intent://, tel:, file:).
+        if (typedScheme != null && typedScheme != "http" && typedScheme != "https" &&
+            raw.trim() != BrowserSupport.START_URL &&
+            (raw.contains("://") || LinkGuard.isDangerousScheme(typedScheme) ||
+                typedScheme in setOf("intent", "tel", "mailto", "sms", "smsto", "geo", "market"))
+        ) {
+            handleNavigation(raw.trim())
+            return
+        }
         val target = BrowserSupport.normalizeBrowserInput(raw)
         if (target == BrowserSupport.START_URL) {
             loadStartPage()
@@ -236,9 +163,9 @@ fun BrowserScreen(
         }.getOrNull()
         val count = if (text.isNullOrBlank()) 0 else CookieStore.importNetscape(text)
         notice = if (count > 0) {
-            "${faNum(count)} کوکی وارد شد. حالا صفحه را دوباره بارگذاری کن."
+            strings.cookiesImported(count)
         } else {
-            "کوکی قابل استفاده‌ای در این فایل پیدا نشد. فایل باید cookies.txt با قالب Netscape باشد."
+            strings.noUsableCookies
         }
         loggedIn = CookieStore.hasYouTubeLogin(context)
         showLoginHelp = false
@@ -249,163 +176,46 @@ fun BrowserScreen(
     }
 
     DisposableEffect(webView) {
-        // Download detection: attachment / direct-file navigations are
-        // offered to SnapForge's downloader instead of being lost.
-        webView.setDownloadListener { url, _, contentDisposition, _, _ ->
-            if (!url.isNullOrBlank() &&
-                (url.startsWith("http://") || url.startsWith("https://"))
-            ) {
-                pendingDownload = PendingDownload(
-                    url = url,
-                    fileName = BrowserSupport.fileNameFromContentDisposition(contentDisposition),
-                )
-            } else if (!url.isNullOrBlank()) {
-                notice = "دانلود مستقیم این نوع لینک ممکن نیست؛ از دکمه‌ی «استفاده برای دانلود» روی صفحه‌ی اصلی استفاده کن."
-            }
-        }
-
-        val client = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?,
-            ): Boolean {
-                val url = request?.url?.toString() ?: return false
-                val scheme = request.url.scheme?.lowercase()
-                return when {
-                    scheme == "http" || scheme == "https" -> {
-                        if (BrowserSupport.looksLikeDownloadUrl(url)) {
-                            pendingDownload = PendingDownload(url, null)
-                            true
-                        } else {
-                            false
-                        }
+        installBrowserClients(
+            webView = webView,
+            context = context,
+            strings = strings,
+            callbacks = BrowserClientCallbacks(
+                onPendingDownload = { pendingDownload = it },
+                onNotice = { notice = it },
+                onNavigate = { url -> handleNavigation(url) },
+                onPageStarted = { url ->
+                    if (url != null) {
+                        currentUrl = url
+                        if (!editing) address = url
+                        latestOnUrlChanged.value(url)
                     }
-                    scheme == "blob" || scheme == "data" -> {
-                        notice = "دانلود مستقیم این نوع لینک (blob) ممکن نیست؛ از دکمه‌ی «استفاده برای دانلود» روی صفحه‌ی اصلی استفاده کن."
-                        true
-                    }
-                    scheme == "intent" -> {
-                        runCatching {
-                            val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-                            intent.addCategory(Intent.CATEGORY_BROWSABLE)
-                            intent.component = null
-                            context.startActivity(intent)
-                        }.onFailure { notice = "این لینک در برنامه‌ی دیگری باز نشد." }
-                        true
-                    }
-                    else -> {
-                        // tel:, mailto:, market:, app deep links, ...
-                        openExternal(url)
-                        true
-                    }
-                }
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-                if (!url.isNullOrBlank() &&
-                    (url.startsWith("http://") || url.startsWith("https://")) &&
-                    !url.startsWith("https://snapforge.local/")
-                ) {
-                    currentUrl = url
-                    if (!editing) address = url
-                    latestOnUrlChanged.value(url)
-                }
-                loading = true
-                progress = 5
-                errorMessage = null
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                loading = false
-                progress = 100
-                if (!url.isNullOrBlank() &&
-                    (url.startsWith("http://") || url.startsWith("https://")) &&
-                    !url.startsWith("https://snapforge.local/")
-                ) {
-                    currentUrl = url
-                    if (!editing) address = url
-                    latestOnUrlChanged.value(url)
-                }
-                canGoBack = view?.canGoBack() == true
-                canGoForward = view?.canGoForward() == true
-                loggedIn = CookieStore.hasYouTubeLogin(context)
-                CookieStore.flush()
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?,
-            ) {
-                super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true) {
+                    loading = true
+                    progress = 5
+                    errorMessage = null
+                },
+                onPageFinished = { url, back, forward ->
                     loading = false
-                    errorMessage = "بارگذاری صفحه ناموفق بود: ${error?.description ?: "خطای شبکه"}"
-                }
-            }
-
-            override fun onReceivedSslError(
-                view: WebView?,
-                handler: SslErrorHandler?,
-                error: SslError?,
-            ) {
-                handler?.cancel()
-                loading = false
-                errorMessage = "اتصال امن این صفحه برقرار نشد."
-            }
-        }
-
-        val chrome = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progress = newProgress
-                if (newProgress >= 100) loading = false
-            }
-
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message?,
-            ): Boolean {
-                val message = resultMsg ?: return false
-                val transport = message.obj as? WebView.WebViewTransport ?: return false
-                val popup = WebView(context)
-                popup.settings.javaScriptEnabled = true
-                popup.settings.domStorageEnabled = true
-                popup.settings.allowFileAccess = false
-                popup.settings.allowContentAccess = false
-                popup.settings.userAgentString = webView.settings.userAgentString
-                popup.layoutDirection = View.LAYOUT_DIRECTION_LTR
-                CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
-                popup.webViewClient = object : WebViewClient() {
-                    private fun openInMain(url: String?): Boolean {
-                        if (url.isNullOrBlank() || url == "about:blank") return false
-                        if (!url.startsWith("http://") && !url.startsWith("https://")) return true
-                        webView.post { webView.loadUrl(url) }
-                        popup.post { popup.destroy() }
-                        return true
+                    progress = 100
+                    if (url != null) {
+                        currentUrl = url
+                        if (!editing) address = url
+                        latestOnUrlChanged.value(url)
                     }
-
-                    override fun shouldOverrideUrlLoading(
-                        v: WebView?,
-                        request: WebResourceRequest?,
-                    ): Boolean = openInMain(request?.url?.toString())
-
-                    override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {
-                        super.onPageStarted(v, url, favicon)
-                        openInMain(url)
-                    }
-                }
-                transport.webView = popup
-                message.sendToTarget()
-                return true
-            }
-        }
-
-        webView.webViewClient = client
-        webView.webChromeClient = chrome
+                    canGoBack = back
+                    canGoForward = forward
+                    loggedIn = CookieStore.hasYouTubeLogin(context)
+                },
+                onProgress = { newProgress ->
+                    progress = newProgress
+                    if (newProgress >= 100) loading = false
+                },
+                onLoadError = { message ->
+                    loading = false
+                    errorMessage = message
+                },
+            ),
+        )
         if (webView.url == null) {
             if (startOnWeb != null) webView.loadUrl(startOnWeb) else loadStartPage()
         }
@@ -436,7 +246,7 @@ fun BrowserScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 IconButton(onClick = onClose) {
-                    Icon(AppIcons.Close, contentDescription = "بستن مرورگر")
+                    Icon(AppIcons.Close, contentDescription = strings.close)
                 }
                 Surface(
                     modifier = Modifier
@@ -463,7 +273,7 @@ fun BrowserScreen(
                             Box(modifier = Modifier.weight(1f)) {
                                 if (address.isEmpty()) {
                                     Text(
-                                        "جستجو یا نشانی وب",
+                                        strings.addressHint,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -491,7 +301,7 @@ fun BrowserScreen(
                 IconButton(onClick = {
                     if (currentUrl == BrowserSupport.START_URL) loadStartPage() else webView.reload()
                 }) {
-                    Icon(AppIcons.Refresh, contentDescription = "بارگذاری دوباره")
+                    Icon(AppIcons.Refresh, contentDescription = strings.reload)
                 }
             }
         }
@@ -521,9 +331,9 @@ fun BrowserScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     when {
-                        loggedIn -> "نشست یوتیوب فعال است و به دانلودها داده می‌شود."
-                        onGoogleLogin -> "اگر گوگل ورود را مسدود کرد، «راهنما» را بزن؛ راه جایگزین دارد."
-                        else -> "برای دانلود محتوای خصوصی، در یوتیوب وارد شوید. ورود گوگل داخل WebView گاهی مسدود می‌شود."
+                        loggedIn -> strings.sessionActive
+                        onGoogleLogin -> strings.googleBlockedHint
+                        else -> strings.signInPrompt
                     },
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
@@ -531,14 +341,14 @@ fun BrowserScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 SnapTextButton(
-                    text = "راهنما",
+                    text = strings.help,
                     onClick = { showLoginHelp = true },
                     contentColor = if (loggedIn) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSecondaryContainer,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                 )
                 SnapTextButton(
-                    text = if (loggedIn) "خروج" else "یوتیوب",
+                    text = if (loggedIn) strings.logout else strings.youtube,
                     onClick = {
                         if (loggedIn) {
                             showLogoutDialog = true
@@ -574,7 +384,7 @@ fun BrowserScreen(
                         modifier = Modifier.weight(1f),
                     )
                     SnapTextButton(
-                        text = "بستن",
+                        text = strings.closePlain,
                         onClick = { notice = null },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     )
@@ -600,6 +410,9 @@ fun BrowserScreen(
                 factory = { webView },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (currentUrl == BrowserSupport.START_URL && errorMessage == null) {
+                BrowserStartPage(onOpen = { loadUrl(it) })
+            }
             errorMessage?.let { message ->
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -639,7 +452,7 @@ fun BrowserScreen(
                             },
                             shape = RoundedCornerShape(50),
                         ) {
-                            Text("تلاش دوباره")
+                            Text(strings.retry)
                         }
                     }
                 }
@@ -657,25 +470,25 @@ fun BrowserScreen(
                 ) {
                     BrowserNavButton(
                         icon = AppIcons.ArrowForward,
-                        description = "بازگشت به صفحه قبل",
+                        description = strings.back,
                         enabled = canGoBack,
                         onClick = { webView.goBack() },
                     )
                     BrowserNavButton(
                         icon = AppIcons.ArrowBack,
-                        description = "صفحه بعد",
+                        description = strings.forward,
                         enabled = canGoForward,
                         onClick = { webView.goForward() },
                     )
                     BrowserNavButton(
                         icon = AppIcons.Home,
-                        description = "صفحه شروع",
+                        description = strings.home,
                         enabled = true,
                         onClick = { loadStartPage() },
                     )
                     BrowserNavButton(
                         icon = AppIcons.Monitor,
-                        description = if (desktopMode) "حالت موبایل" else "حالت دسکتاپ",
+                        description = if (desktopMode) strings.mobileMode else strings.desktopMode,
                         enabled = true,
                         selected = desktopMode,
                         onClick = { setDesktopMode(!desktopMode) },
@@ -695,7 +508,7 @@ fun BrowserScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "استفاده برای دانلود",
+                            strings.useForDownload,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -707,127 +520,64 @@ fun BrowserScreen(
     }
 
     if (showLoginHelp) {
-        AlertDialog(
-            onDismissRequest = { showLoginHelp = false },
-            title = { Text("ورود گوگل در مرورگر داخلی") },
-            text = {
-                Text(
-                    "گوگل گاهی ورود داخل WebView را مسدود می‌کند («این مرورگر یا اپ ممکن است امن نباشد»). " +
-                        "SnapForge نشانی مرورگر را شبیه کروم می‌کند، ولی تضمینی نیست.\n\n" +
-                        "راه‌های جایگزین:\n" +
-                        "۱) همین‌جا دوباره تلاش کن؛ گاهی جواب می‌دهد.\n" +
-                        "۲) در مرورگر سیستم وارد شو — ولی کوکی آن به SnapForge منتقل نمی‌شود، " +
-                        "پس برای دانلود خصوصی کافی نیست.\n" +
-                        "۳) مطمئن‌ترین راه: در کامپیوتر وارد یوتیوب شو، با افزونه‌ی خروجی کوکی " +
-                        "فایل cookies.txt (قالب Netscape) بگیر و اینجا واردش کن؛ نشست به دانلودها داده می‌شود.\n\n" +
-                        "فایل کوکی مثل رمز عبور است؛ آن را با کسی به اشتراک نگذار."
+        LoginHelpDialog(
+            onImportCookies = { cookieImportLauncher.launch(arrayOf("*/*")) },
+            onSystemBrowser = {
+                showLoginHelp = false
+                openExternal(
+                    currentUrl.takeIf { it.startsWith("http") }
+                        ?: BrowserSupport.YOUTUBE_URL,
                 )
             },
-            confirmButton = {
-                SnapTextButton(
-                    text = "وارد کردن cookies.txt",
-                    onClick = { cookieImportLauncher.launch(arrayOf("*/*")) },
-                )
-            },
-            dismissButton = {
-                Row {
-                    SnapTextButton(
-                        text = "مرورگر سیستم",
-                        onClick = {
-                            showLoginHelp = false
-                            openExternal(
-                                currentUrl.takeIf { it.startsWith("http") }
-                                    ?: BrowserSupport.YOUTUBE_URL,
-                            )
-                        },
-                    )
-                    SnapTextButton(text = "بستن", onClick = { showLoginHelp = false })
-                }
-            },
+            onDismiss = { showLoginHelp = false },
         )
     }
 
     pendingDownload?.let { download ->
-        AlertDialog(
-            onDismissRequest = { pendingDownload = null },
-            title = { Text("دانلود شناسایی شد") },
-            text = {
-                Text(
-                    (download.fileName?.let { "$it\n" } ?: "") +
-                        "این لینک مستقیم فایل است. با SnapForge دانلودش کنم؟"
-                )
+        PendingDownloadDialog(
+            download = download,
+            onUseLink = {
+                pendingDownload = null
+                onUseLink(download.url)
             },
-            confirmButton = {
-                SnapTextButton(
-                    text = "استفاده برای دانلود",
-                    onClick = {
-                        pendingDownload = null
-                        onUseLink(download.url)
-                    },
-                )
+            onSystemBrowser = {
+                pendingDownload = null
+                openExternal(download.url)
             },
-            dismissButton = {
-                Row {
-                    SnapTextButton(
-                        text = "مرورگر سیستم",
-                        onClick = {
-                            pendingDownload = null
-                            openExternal(download.url)
-                        },
-                    )
-                    SnapTextButton(text = "انصراف", onClick = { pendingDownload = null })
-                }
+            onDismiss = { pendingDownload = null },
+        )
+    }
+
+    pendingExternal?.let { external ->
+        PendingExternalDialog(
+            external = external,
+            onOpen = {
+                pendingExternal = null
+                runCatching { context.startActivity(external.intent) }
+                    .onFailure {
+                        val fallback = external.fallbackUrl
+                        if (fallback != null) {
+                            loadUrl(fallback)
+                        } else {
+                            notice = strings.linkNotOpenedOtherApp
+                        }
+                    }
             },
+            onDismiss = { pendingExternal = null },
         )
     }
 
     if (showLogoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text("خروج از حساب‌ها") },
-            text = {
-                Text(
-                    "همه کوکی‌های مرورگر داخلی پاک شود؟ برای دانلود محتوای خصوصی باید دوباره وارد شوی."
-                )
+        LogoutDialog(
+            onConfirm = {
+                showLogoutDialog = false
+                CookieStore.clear(context)
+                loggedIn = false
+                webView.clearCache(true)
+                webView.clearHistory()
+                loadStartPage()
             },
-            confirmButton = {
-                SnapTextButton(
-                    text = "خروج",
-                    onClick = {
-                        showLogoutDialog = false
-                        CookieStore.clear(context)
-                        loggedIn = false
-                        webView.clearCache(true)
-                        webView.clearHistory()
-                        loadStartPage()
-                    },
-                    contentColor = MaterialTheme.colorScheme.error,
-                )
-            },
-            dismissButton = {
-                SnapTextButton(text = "انصراف", onClick = { showLogoutDialog = false })
-            },
-        )
-    }
-}
-
-@Composable
-private fun BrowserNavButton(
-    icon: ImageVector,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    selected: Boolean = false,
-) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = when {
-                selected -> MaterialTheme.colorScheme.secondary
-                enabled -> MaterialTheme.colorScheme.onSurface
-                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-            },
+            onDismiss = { showLogoutDialog = false },
         )
     }
 }

@@ -20,36 +20,36 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-fun searchTabLabel(tab: SearchTab): String = when (tab) {
-    SearchTab.SEARCH -> "جستجو"
-    SearchTab.YOUTUBE -> "یوتیوب"
-    SearchTab.MUSIC -> "موسیقی"
-    SearchTab.MORE -> "بیشتر"
-    SearchTab.SUBS -> "اشتراک‌ها"
+fun searchTabLabel(strings: SnapStrings, tab: SearchTab): String = when (tab) {
+    SearchTab.SEARCH -> strings.search
+    SearchTab.YOUTUBE -> strings.youtube
+    SearchTab.MUSIC -> strings.music
+    SearchTab.MORE -> strings.more
+    SearchTab.SUBS -> strings.subscriptions
 }
 
-fun moreSiteLabel(site: MoreSite): String = when (site) {
-    MoreSite.SOUNDCLOUD -> "ساندکلاد"
-    MoreSite.DAILYMOTION -> "دیلی‌موشن"
+fun moreSiteLabel(strings: SnapStrings, site: MoreSite): String = when (site) {
+    MoreSite.SOUNDCLOUD -> strings.soundcloud
+    MoreSite.DAILYMOTION -> strings.dailymotion
 }
 
-fun formatLabel(format: DownloadFormat): String = when (format) {
-    DownloadFormat.VIDEO_1080 -> "ویدیو 1080p"
-    DownloadFormat.VIDEO_720 -> "ویدیو 720p"
-    DownloadFormat.VIDEO_480 -> "ویدیو 480p"
-    DownloadFormat.AUDIO_MP3 -> "صدا MP3"
-    DownloadFormat.AUDIO_M4A -> "صدا M4A"
-    DownloadFormat.AUDIO_OPUS -> "صدا OPUS"
-    DownloadFormat.BEST -> "بهترین کیفیت"
-    DownloadFormat.SMALLEST -> "کم‌حجم‌ترین"
-    DownloadFormat.SUBTITLES -> "فقط زیرنویس"
-    DownloadFormat.THUMBNAIL -> "تصویر کاور (JPG)"
+fun formatLabel(strings: SnapStrings, format: DownloadFormat): String = when (format) {
+    DownloadFormat.VIDEO_1080 -> "${strings.video} 1080p"
+    DownloadFormat.VIDEO_720 -> "${strings.video} 720p"
+    DownloadFormat.VIDEO_480 -> "${strings.video} 480p"
+    DownloadFormat.AUDIO_MP3 -> "${strings.audio} MP3"
+    DownloadFormat.AUDIO_M4A -> "${strings.audio} M4A"
+    DownloadFormat.AUDIO_OPUS -> "${strings.audio} OPUS"
+    DownloadFormat.BEST -> strings.bestQuality
+    DownloadFormat.SMALLEST -> strings.smallest
+    DownloadFormat.SUBTITLES -> strings.subtitlesOnly
+    DownloadFormat.THUMBNAIL -> strings.coverPictureJpg
 }
 
-fun themeLabel(mode: ThemeMode): String = when (mode) {
-    ThemeMode.SYSTEM -> "سیستم"
-    ThemeMode.LIGHT -> "روشن"
-    ThemeMode.DARK -> "تیره"
+fun themeLabel(strings: SnapStrings, mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> strings.themeSystem
+    ThemeMode.LIGHT -> strings.themeLight
+    ThemeMode.DARK -> strings.themeDark
 }
 
 fun durationLabel(seconds: Int): String {
@@ -60,100 +60,103 @@ fun durationLabel(seconds: Int): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-fun progressLabel(progress: Float, etaSeconds: Long): String {
-    val pct = faNum(progress.roundToInt()) + "٪"
+fun progressLabel(strings: SnapStrings, progress: Float, etaSeconds: Long): String {
+    val pct = strings.percent(progress.roundToInt())
     return if (etaSeconds > 0) {
-        "$pct — زمان باقی‌مانده: ${faNum(etaSeconds)} ثانیه"
+        strings.progressWithEta(pct, etaSeconds)
     } else {
         pct
     }
 }
 
 /** Always renders sizes in MB or GB (never KB). */
-fun formatBytes(bytes: Long): String = when {
-    bytes <= 0L -> "نامشخص"
+fun formatBytes(strings: SnapStrings, bytes: Long): String = when {
+    bytes <= 0L -> strings.unknown
     bytes >= 1024L * 1024L * 1024L ->
-        faDigits(String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0)))
+        strings.digits(String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0)))
     bytes >= 10L * 1024L * 1024L ->
-        faDigits(String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0)))
+        strings.digits(String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0)))
     else ->
-        faDigits(String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0)))
+        strings.digits(String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0)))
 }
 
-fun formatDate(timestamp: Long): String =
+fun formatDate(strings: SnapStrings, timestamp: Long): String =
     if (timestamp <= 0L) "—"
-    else faDigits(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(timestamp)))
+    else strings.digits(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(timestamp)))
 
-fun exactFormatTitle(format: ExactFormat): String = when (format.kind) {
-    FormatKind.AUDIO_ONLY -> "صدا ${format.ext.uppercase(Locale.US)}"
+fun exactFormatTitle(strings: SnapStrings, format: ExactFormat): String = when (format.kind) {
+    FormatKind.AUDIO_ONLY -> "${strings.audio} ${format.ext.uppercase(Locale.US)}"
     else -> buildString {
-        if (format.height > 0) append("${faNum(format.height)}p") else append("ویدیو")
-        if (format.fps > 30) append(faNum(format.fps))
+        if (format.quality > 0) append("${strings.num(format.quality)}p") else append(strings.video)
+        if (format.fps > 30) append(strings.num(format.fps))
     }
 }
 
-fun exactFormatLabel(format: ExactFormat): String = when (format.kind) {
-    FormatKind.AUDIO_ONLY -> "صدا ${format.ext.uppercase(Locale.US)}"
+fun exactFormatLabel(strings: SnapStrings, format: ExactFormat): String = when (format.kind) {
+    FormatKind.AUDIO_ONLY -> "${strings.audio} ${format.ext.uppercase(Locale.US)}"
     FormatKind.VIDEO_WITH_AUDIO ->
-        "${if (format.height > 0) "${faNum(format.height)}p" else "ویدیو"} • ${format.ext.uppercase(Locale.US)}"
+        "${if (format.quality > 0) "${strings.num(format.quality)}p" else strings.video} • ${format.ext.uppercase(Locale.US)}"
     FormatKind.VIDEO_ONLY ->
-        "${if (format.height > 0) "${faNum(format.height)}p" else "ویدیو"} • ${format.ext.uppercase(Locale.US)} + بهترین صدا"
+        "${if (format.quality > 0) "${strings.num(format.quality)}p" else strings.video} • ${format.ext.uppercase(Locale.US)} + ${strings.bestAudio}"
 }
 
-fun exactFormatKindLabel(kind: FormatKind): String = when (kind) {
-    FormatKind.VIDEO_WITH_AUDIO -> "ویدیو + صدا"
-    FormatKind.VIDEO_ONLY -> "ویدیو بدون صدا + بهترین صدا"
-    FormatKind.AUDIO_ONLY -> "صدا"
+fun exactFormatKindLabel(strings: SnapStrings, kind: FormatKind): String = when (kind) {
+    FormatKind.VIDEO_WITH_AUDIO -> strings.videoPlusAudio
+    FormatKind.VIDEO_ONLY -> strings.videoNoAudioPlusBest
+    FormatKind.AUDIO_ONLY -> strings.audio
 }
 
-fun exactFormatDetail(format: ExactFormat): String {
+fun exactFormatDetail(strings: SnapStrings, format: ExactFormat): String {
     val parts = ArrayList<String>()
     parts += format.ext.uppercase(Locale.US)
     if (format.kind != FormatKind.AUDIO_ONLY && format.width > 0 && format.height > 0) {
-        parts += "${faNum(format.width)}×${faNum(format.height)}"
+        parts += "${strings.num(format.width)}×${strings.num(format.height)}"
     }
     format.videoCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
     format.audioCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
-    if (format.sizeBytes > 0L) parts += formatBytes(format.sizeBytes)
+    if (format.sizeBytes > 0L) parts += formatBytes(strings, format.sizeBytes)
     parts += "ID ${format.formatId}"
     return parts.joinToString(" • ")
 }
 
 /** Size label for a format row: exact size when known, otherwise an estimate. */
-fun formatSizeLabel(format: ExactFormat, durationSeconds: Int): String {
+fun formatSizeLabel(strings: SnapStrings, format: ExactFormat, durationSeconds: Int): String {
     val estimated = com.mosi.snapforge.engine.FormatSpec.estimatedSizeBytes(format, durationSeconds)
-    if (estimated <= 0L) return "نامشخص"
+    if (estimated <= 0L) return strings.unknown
     val prefix = if (format.sizeBytes > 0L) "" else "≈ "
-    return prefix + formatBytes(estimated)
+    return prefix + formatBytes(strings, estimated)
 }
 
 /** Compact secondary line for a format row (size is shown separately). */
-fun exactFormatInfo(format: ExactFormat): String {
+fun exactFormatInfo(strings: SnapStrings, format: ExactFormat): String {
     val parts = ArrayList<String>()
-    parts += exactFormatKindLabel(format.kind)
+    parts += exactFormatKindLabel(strings, format.kind)
     if (format.kind != FormatKind.AUDIO_ONLY && format.width > 0 && format.height > 0) {
-        parts += "${faNum(format.width)}×${faNum(format.height)}"
+        parts += "${strings.num(format.width)}×${strings.num(format.height)}"
     }
     if (format.kind == FormatKind.AUDIO_ONLY) {
         format.audioCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
     } else {
         format.videoCodec?.substringBefore('.')?.takeIf { it.isNotBlank() }?.let { parts += it }
     }
-    format.fps.takeIf { it > 30 }?.let { parts += "${faNum(it)}fps" }
-    format.note?.takeIf { it.isNotBlank() }?.let { parts += it }
+    format.fps.takeIf { it > 30 }?.let { parts += "${strings.num(it)}fps" }
+    format.note?.replace(Regex("^\\d{3,4}p\\b\\s*"), "")?.trim()
+        ?.takeIf { it.isNotBlank() }?.let { parts += it }
     return parts.joinToString(" • ")
 }
 
-fun historyFormatLabel(label: String): String {
+fun historyFormatLabel(strings: SnapStrings, label: String): String {
     val preset = DownloadFormat.entries.firstOrNull { it.key == label }
-    return if (preset != null) formatLabel(preset) else label.ifBlank { "دانلود" }
+    return if (preset != null) formatLabel(strings, preset) else label.ifBlank { strings.tabDownload }
 }
 
 enum class HistoryKind { VIDEO, AUDIO, IMAGE, OTHER }
 
 fun historyKind(item: HistoryItem): HistoryKind = mediaKind(item.path, item.formatLabel)
 
-/** Classifies a download by file extension (when known) or format label. */
+/** Classifies a download by file extension (when known) or format label.
+ * The Persian substrings below match labels persisted by older/FA
+ * installs; they are matching keys, not displayed text. */
 fun mediaKind(path: String?, formatLabel: String): HistoryKind {
     val ext = path?.substringAfterLast('.', "")?.lowercase(Locale.US).orEmpty()
     val fromPath = when (ext) {
@@ -175,11 +178,11 @@ fun mediaKind(path: String?, formatLabel: String): HistoryKind {
     }
 }
 
-fun historyKindLabel(kind: HistoryKind): String = when (kind) {
-    HistoryKind.VIDEO -> "ویدیو"
-    HistoryKind.AUDIO -> "صدا"
-    HistoryKind.IMAGE -> "تصویر"
-    HistoryKind.OTHER -> "فایل"
+fun historyKindLabel(strings: SnapStrings, kind: HistoryKind): String = when (kind) {
+    HistoryKind.VIDEO -> strings.video
+    HistoryKind.AUDIO -> strings.audio
+    HistoryKind.IMAGE -> strings.picture
+    HistoryKind.OTHER -> strings.file
 }
 
 fun readClipboard(context: Context): String? {
@@ -193,11 +196,11 @@ fun extractUrl(text: String): String? =
     Regex("https?://\\S+").find(text.trim())?.value
         ?.trimEnd(',', '.', '،', '؛', ')', ']', '}', '"', '\'')
 
-fun openDownloadedFile(context: Context, path: String?) {
+fun openDownloadedFile(context: Context, strings: SnapStrings, path: String?) {
     if (path.isNullOrBlank()) return
     val file = File(path)
     if (!file.exists()) {
-        Toast.makeText(context, "فایل پیدا نشد؛ ممکن است حذف شده باشد.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.fileNotFound, Toast.LENGTH_SHORT).show()
         return
     }
     runCatching {
@@ -207,15 +210,15 @@ fun openDownloadedFile(context: Context, path: String?) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(intent)
     }.onFailure {
-        Toast.makeText(context, "برنامه‌ای برای باز کردن این فایل پیدا نشد.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.noAppOpenFile, Toast.LENGTH_SHORT).show()
     }
 }
 
-fun shareDownloadedFile(context: Context, path: String?) {
+fun shareDownloadedFile(context: Context, strings: SnapStrings, path: String?) {
     if (path.isNullOrBlank()) return
     val file = File(path)
     if (!file.exists()) {
-        Toast.makeText(context, "فایل پیدا نشد؛ ممکن است حذف شده باشد.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.fileNotFound, Toast.LENGTH_SHORT).show()
         return
     }
     runCatching {
@@ -224,34 +227,34 @@ fun shareDownloadedFile(context: Context, path: String?) {
             .setType(mimeType(file.name))
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری فایل"))
+        context.startActivity(Intent.createChooser(intent, strings.shareFile))
     }.onFailure {
-        Toast.makeText(context, "برنامه‌ای برای اشتراک‌گذاری این فایل پیدا نشد.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.noAppShareFile, Toast.LENGTH_SHORT).show()
     }
 }
 
-fun copyText(context: Context, text: String, toast: String = "کپی شد.") {
+fun copyText(context: Context, strings: SnapStrings, text: String, toast: String = strings.copied) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     runCatching { cm.setPrimaryClip(ClipData.newPlainText("SnapForge", text)) }
         .onSuccess { Toast.makeText(context, toast, Toast.LENGTH_SHORT).show() }
 }
 
-fun shareText(context: Context, text: String) {
+fun shareText(context: Context, strings: SnapStrings, text: String) {
     runCatching {
         val intent = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, text)
-        context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری"))
+        context.startActivity(Intent.createChooser(intent, strings.share))
     }.onFailure {
-        Toast.makeText(context, "برنامه‌ای برای اشتراک‌گذاری پیدا نشد.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.noAppShare, Toast.LENGTH_SHORT).show()
     }
 }
 
-fun openUrl(context: Context, url: String) {
+fun openUrl(context: Context, strings: SnapStrings, url: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }.onFailure {
-        Toast.makeText(context, "برنامه‌ای برای باز کردن لینک پیدا نشد.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, strings.noAppOpenLink, Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosi.snapforge.engine.BrowserSupport
+import com.mosi.snapforge.engine.LinkGuard
 
 @Composable
 fun SnapForgeApp(vm: MainViewModel) {
@@ -60,8 +62,15 @@ fun SnapForgeApp(vm: MainViewModel) {
         tab = browserReturnTab.takeIf { it != 1 } ?: 0
     }
 
-    // Persian-first UI, right-to-left layout.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    // v7: FA = RTL, EN = LTR, switched live from Settings/Home toggle.
+    val strings = stringsFor(state.language)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides
+            if (state.language == com.mosi.snapforge.data.AppLanguage.EN) LayoutDirection.Ltr
+            else LayoutDirection.Rtl,
+        LocalStrings provides strings,
+        LocalAppLanguage provides state.language,
+    ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -114,6 +123,48 @@ fun SnapForgeApp(vm: MainViewModel) {
             state.info?.let { info ->
                 FormatSheet(info = info, state = state, vm = vm)
             }
+
+            // A link shared/viewed from another app is only processed
+            // after this explicit confirmation (see MainViewModel).
+            state.pendingSharedLink?.let { sharedUrl ->
+                AlertDialog(
+                    onDismissRequest = vm::dismissSharedLink,
+                    title = { Text(strings.sharedLinkTitle) },
+                    text = {
+                        Column {
+                            Text(
+                                strings.sharedLinkBody,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                LinkGuard.hostOf(sharedUrl) ?: sharedUrl,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                sharedUrl,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        SnapTextButton(
+                            text = strings.checkIt,
+                            onClick = {
+                                tab = 0
+                                vm.confirmSharedLink()
+                            },
+                        )
+                    },
+                    dismissButton = {
+                        SnapTextButton(text = strings.cancel, onClick = vm::dismissSharedLink)
+                    },
+                )
+            }
         }
     }
 }
@@ -124,6 +175,7 @@ private fun SnapBottomBar(
     activeCount: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val strings = LocalStrings.current
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -135,21 +187,21 @@ private fun SnapBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomTab(
-                    label = "دانلود",
+                    label = strings.tabDownload,
                     icon = AppIcons.Search,
                     selected = selectedTab == 0,
                     onClick = { onSelect(0) },
                     modifier = Modifier.weight(1f),
                 )
                 BottomTab(
-                    label = "مرورگر",
+                    label = strings.tabBrowser,
                     icon = AppIcons.Globe,
                     selected = selectedTab == 1,
                     onClick = { onSelect(1) },
                     modifier = Modifier.weight(1f),
                 )
                 BottomTab(
-                    label = "کتابخانه",
+                    label = strings.tabLibrary,
                     icon = AppIcons.VideoLibrary,
                     selected = selectedTab == 2,
                     onClick = { onSelect(2) },
@@ -157,7 +209,7 @@ private fun SnapBottomBar(
                     modifier = Modifier.weight(1f),
                 )
                 BottomTab(
-                    label = "تنظیمات",
+                    label = strings.tabSettings,
                     icon = AppIcons.Settings,
                     selected = selectedTab == 3,
                     onClick = { onSelect(3) },
@@ -216,7 +268,7 @@ private fun BottomTab(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        faNum(badgeCount),
+                        LocalStrings.current.num(badgeCount),
                         color = MaterialTheme.colorScheme.onError,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 9.sp,

@@ -1,7 +1,9 @@
 # SnapForge
 
 A clean-room, open-source (GPL-3.0) Android link downloader with a
-Persian-first, right-to-left Material 3 UI (dark black/red/gold fiery theme). Paste a video link or share
+Persian (RTL) / English (LTR) Material 3 UI — switchable live from the
+home header or Settings and persisted (dark black/red/gold fiery theme).
+Paste a video link or share
 one from another app, inspect its title/thumbnail, choose a format and
 save it to `Downloads/SnapForge`.
 
@@ -16,8 +18,9 @@ save it to `Downloads/SnapForge`.
 
 - **Built-in browser**: a real full-screen WebView browser (available from
   the bottom bar, the home header/hero card and Settings). The app opens
-  on the home/search tab and the browser opens on a neutral local start
-  page — not YouTube. Address bar (URLs or web search), back/forward/
+  on the home/search tab and the browser opens on a native start page
+  with site tiles (YouTube, YouTube Music, SoundCloud, Dailymotion,
+  Google) in the app theme and language — not YouTube. Address bar (URLs or web search), back/forward/
   start/reload controls, desktop-mode toggle, download detection (direct
   file links are offered to the downloader), popup handling, a persistent
   WebView cookie jar and a session status strip. Log in to YouTube (or
@@ -38,7 +41,8 @@ save it to `Downloads/SnapForge`.
   result or add a channel URL / `@handle`, then browse its latest videos
   from the Subs tab. No account or sync.
 - Paste from clipboard or receive links via Android's share sheet; a
-  shared link opens the format picker automatically.
+  shared/viewed link is shown for confirmation first and is only
+  processed after you approve it.
 - **Fiery dark UI (v5)**: same layout/composition as before, recolored
   black/red/gold with flame-ish asymmetric corners — home header with a
   browser shortcut, pill site tabs, ember tile wallpaper with the
@@ -74,15 +78,32 @@ save it to `Downloads/SnapForge`.
 - Optional full-playlist download (custom file name applies to single
   videos; playlists keep the title/id template).
 - **Persistent download queue**: add several items, processed one at a
-  time, with per-item progress, ETA, cancel, remove and retry. Queued
-  items resume after an app restart; finished items move to Downloaded.
+  time, with per-item progress, ETA, cancel, remove and retry. Downloads
+  run in a dataSync foreground service with a progress notification and
+  cancel action, so they continue when the UI is closed; queued items
+  resume after an app restart and finished items move to Downloaded.
+- **Persistent warm engine**: yt-dlp runs in up to two background Python
+  workers that import it once (recycled after 25 jobs, stopped after 5
+  idle minutes) with transparent fallback to the cold process path.
+  Link checks / searches / downloads skip interpreter and import startup.
+- **Complete FA/EN interface**: switch between Persian (RTL) and English
+  (LTR) live from the home header or Settings; all dialogs, errors,
+  digits and layout direction follow the selected language.
+- **Faster engine payload**: bundled yt-dlp 2026.12.12 ships precompiled
+  Python 3.12 bytecode beside the sources, and the engine prewarms from
+  app start.
+- **Safety checks**: shared/viewed links are confirmed first and
+  private/local network addresses are rejected; external and `intent:`
+  links require confirmation; the private cookie export file is deleted
+  after each job.
 - **Library (Play) tab**: Downloading section with thumbnail, progress and
   ETA; failed items with retry/delete; Downloaded section with search, type
   filter (all/video/audio/image/file), clear-history confirmation and rows
   showing square thumbnail, type + MB/GB file size, and overflow menu
   (open / share / remove from history).
 - **Settings**: SnapTube-style grouped cards using only real features —
-  theme dialog, Remember my choice switch, built-in browser row with
+  theme dialog, Persian/English language row, Remember my choice switch,
+  built-in browser row with
   YouTube login status, download folder dialog (copy path), yt-dlp engine
   dialog with one-tap update, download history count with clear
   confirmation, share SnapForge, report issue on GitHub and an About
@@ -91,7 +112,9 @@ save it to `Downloads/SnapForge`.
   browser is optional; its WebView cookies stay in the app's private data
   directory and the generated Netscape cookie file is only passed locally to
   yt-dlp. Queue, subscriptions, history, remembered choice and theme stay
-  in local SharedPreferences.
+  in local SharedPreferences. The whole UI — format sheet, dialogs,
+  browser, library, settings and error messages — follows the selected
+  language, including digit shapes (Persian digits in FA, ASCII in EN).
 
 ## Permissions
 
@@ -99,6 +122,10 @@ save it to `Downloads/SnapForge`.
   the built-in browser (including site login).
 - `WRITE_EXTERNAL_STORAGE` — Android 9 and older only, to create
   `Downloads/SnapForge`.
+- `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_DATA_SYNC` — keep the download
+  queue running while the UI is closed, with a progress notification.
+- `POST_NOTIFICATIONS` — Android 13+ runtime permission for that
+  notification; downloads still run if it is denied.
 
 ## Architecture
 
@@ -122,9 +149,13 @@ save it to `Downloads/SnapForge`.
   format sheet, sequential queue worker, history, theme, engine, last
   browser URL and cookie hand-off to yt-dlp.
 - `ui/HomeScreen`, `BrowserScreen`, `FormatSheet`, `DownloadsScreen`,
-  `SettingsScreen`, `ui/App.kt` — Persian RTL Material 3 screens and
-  navigation; `ui/Theme.kt` fiery black/red/gold theme and `ui/LineIcons.kt` outline
-  icon set drawn from Material path data.
+  `SettingsScreen`, `ui/App.kt` — FA/EN Material 3 screens and
+  navigation (large screens are split across same-package files, e.g.
+  `HomeControls`/`HomeResults`, `BrowserDialogs`/`BrowserStartPage`,
+  `FormatSheetRows`, `MainViewModelSearch`/`MainViewModelQueue`);
+  `ui/Strings.kt` + `ui/StringsFormat.kt` hold every user-visible string
+  in both languages; `ui/Theme.kt` fiery black/red/gold theme and
+  `ui/LineIcons.kt` outline icon set drawn from Material path data.
 
 ## Android build
 
@@ -147,7 +178,7 @@ CI workflows:
   `SHA256SUMS-android.txt`.
 
 Both workflows use per-ABI version code offsets so split APKs never
-collide. The native Python, yt-dlp, QuickJS and FFmpeg payloads ship for
+collide, and every third-party action is pinned by full commit SHA. The native Python, yt-dlp, QuickJS and FFmpeg payloads ship for
 all four ABIs.
 
 ## License
@@ -156,8 +187,11 @@ GPL-3.0. See `LICENSE`. Third-party components:
 
 - [youtubedl-android](https://github.com/yausername/youtubedl-android) — GPL-3.0
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense
-  (bundled release `2026.12.12`, SHA-256
-  `64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf`)
+  (bundled release `2026.12.12`; upstream zipapp SHA-256
+  `64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf`,
+  precompiled with Python 3.12 `.pyc` files as
+  `app/src/main/res/raw/ytdlp`, SHA-256
+  `67663ed3ff3626ed19c9b6efdb36178cc6dec1281645d57707e3fbe4598b4d8a`)
 - [FFmpeg](https://ffmpeg.org/) — LGPL/GPL (bundled by youtubedl-android)
 - [QuickJS](https://bellard.org/quickjs/) — MIT (bundled by youtubedl-android)
 

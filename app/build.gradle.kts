@@ -12,8 +12,8 @@ android {
         applicationId = "com.mosi.snapforge"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "5.0.0"
+        versionCode = 16
+        versionName = "12.0.0"
     }
 
     // The bundled Python/yt-dlp/FFmpeg native libraries exist for all
@@ -97,4 +97,30 @@ androidComponents {
             output.versionCode.set((output.versionCode.get() ?: 0) * 10 + offset)
         }
     }
+}
+
+// v8 opt-in: precompile the bundled yt-dlp zipapp with .pyc files so
+// zipimport skips recompiling ~1047 modules on every invocation.
+// NOT wired into the default build: the .pyc magic must match the
+// Python bundled in youtubedl-android (verify from a built APK's
+// libpython.zip.so: lib/python3.X/), and it adds ~5.5 MB per split.
+// Run with the matching interpreter, e.g.:
+//   ./gradlew :app:precompileYtdlp -PytdlpPython=3.11
+// (with python3.11 first on PATH). See tools/precompile_ytdlp.py.
+tasks.register<Exec>("precompileYtdlp") {
+    group = "build"
+    description = "Precompiles res/raw/ytdlp zipapp with .pyc (opt-in, see tools/precompile_ytdlp.py)"
+    workingDir = rootProject.projectDir
+    val expectPython = providers.gradleProperty("ytdlpPython").orNull
+    commandLine(
+        buildList {
+            add("python3")
+            add(rootProject.file("tools/precompile_ytdlp.py").absolutePath)
+            add("--in-place")
+            if (expectPython != null) {
+                add("--expect-python")
+                add(expectPython)
+            }
+        }
+    )
 }

@@ -56,6 +56,7 @@ fun SettingsScreen(
     }
     val browserLoggedIn = remember { CookieStore.hasYouTubeLogin(context) }
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    val strings = LocalStrings.current
 
     Column(
         modifier = Modifier
@@ -64,25 +65,38 @@ fun SettingsScreen(
             .padding(bottom = 28.dp),
     ) {
         Text(
-            "تنظیمات",
+            strings.settings,
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .padding(top = 14.dp, bottom = 2.dp),
         )
 
-        SettingsSectionLabel("عمومی")
+        SettingsSectionLabel(strings.general)
         SettingsCard {
             SettingsRow(
                 icon = AppIcons.Moon,
-                label = "پوسته",
-                value = themeLabel(state.themeMode),
+                label = strings.theme,
+                value = themeLabel(strings, state.themeMode),
                 onClick = { dialog = SettingsDialog.THEME },
             )
             SettingsDivider()
             SettingsRow(
+                icon = AppIcons.Globe,
+                label = strings.language,
+                value = strings.languageName,
+                onClick = {
+                    vm.selectLanguage(
+                        if (state.language == com.mosi.snapforge.data.AppLanguage.FA)
+                            com.mosi.snapforge.data.AppLanguage.EN
+                        else com.mosi.snapforge.data.AppLanguage.FA
+                    )
+                },
+            )
+            SettingsDivider()
+            SettingsRow(
                 icon = AppIcons.CheckCircle,
-                label = "به خاطر بسپار انتخاب را",
+                label = strings.rememberChoiceLabel,
                 trailing = {
                     Switch(
                         checked = state.rememberChoice,
@@ -94,60 +108,57 @@ fun SettingsScreen(
             SettingsDivider()
             SettingsRow(
                 icon = AppIcons.Globe,
-                label = "مرورگر داخلی",
-                value = if (browserLoggedIn) "یوتیوب: وارد شده" else "ورود به یوتیوب",
+                label = strings.internalBrowser,
+                value = if (browserLoggedIn) strings.youtubeSignedIn else strings.signInYoutube,
                 onClick = onOpenBrowser,
             )
             SettingsDivider()
             SettingsRow(
                 icon = AppIcons.Folder,
-                label = "پوشه دانلود",
+                label = strings.downloadFolder,
                 value = "Downloads/SnapForge",
                 onClick = { dialog = SettingsDialog.FOLDER },
             )
         }
 
-        SettingsSectionLabel("دانلود")
+        SettingsSectionLabel(strings.tabDownload)
         SettingsCard {
             SettingsRow(
                 icon = AppIcons.Refresh,
-                label = "موتور دانلود (yt-dlp)",
-                value = engineSummary(state),
+                label = strings.engineLabel,
+                value = engineSummary(strings, state),
                 loading = state.engineUpdating,
                 onClick = { dialog = SettingsDialog.ENGINE },
             )
             SettingsDivider()
             SettingsRow(
                 icon = AppIcons.Delete,
-                label = "تاریخچه دانلود",
-                value = if (state.history.isEmpty()) "خالی" else "${faNum(state.history.size)} مورد",
+                label = strings.downloadHistory,
+                value = if (state.history.isEmpty()) strings.empty else strings.itemsCount(state.history.size),
                 onClick = { dialog = SettingsDialog.HISTORY },
             )
         }
 
-        SettingsSectionLabel("اطلاعات")
+        SettingsSectionLabel(strings.infoSection)
         SettingsCard {
             SettingsRow(
                 icon = AppIcons.Share,
-                label = "اشتراک‌گذاری SnapForge",
+                label = strings.shareSnapForge,
                 onClick = {
-                    shareText(
-                        context,
-                        "SnapForge — دانلودر متن‌باز و تمیز برای اندروید:\n$REPO_URL",
-                    )
+                    shareText(context, strings, strings.shareSnapForgeText(REPO_URL))
                 },
             )
             SettingsDivider()
             SettingsRow(
                 icon = AppIcons.Chat,
-                label = "گزارش مشکل",
-                onClick = { openUrl(context, ISSUES_URL) },
+                label = strings.reportIssue,
+                onClick = { openUrl(context, strings, ISSUES_URL) },
             )
             SettingsDivider()
             SettingsRow(
                 icon = AppIcons.Info,
-                label = "درباره SnapForge",
-                value = "نسخه ${faDigits(version)}",
+                label = strings.aboutSnapForge,
+                value = strings.versionLabel(version),
                 onClick = { dialog = SettingsDialog.ABOUT },
             )
         }
@@ -184,10 +195,10 @@ fun SettingsScreen(
     }
 }
 
-private fun engineSummary(state: DownloadUiState): String = when {
-    state.enginePreparing -> "در حال آماده‌سازی…"
-    state.engineUpdating -> "در حال به‌روزرسانی…"
-    state.engineVersion.isNotBlank() -> faDigits(state.engineVersion)
+private fun engineSummary(strings: SnapStrings, state: DownloadUiState): String = when {
+    state.enginePreparing -> strings.preparingEllipsis
+    state.engineUpdating -> strings.updatingEllipsis
+    state.engineVersion.isNotBlank() -> strings.digits(state.engineVersion)
     else -> "—"
 }
 
@@ -289,9 +300,10 @@ private fun ThemeDialog(
     onSelect: (ThemeMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("پوسته") },
+        title = { Text(strings.theme) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 ThemeMode.entries.forEach { mode ->
@@ -312,24 +324,25 @@ private fun ThemeDialog(
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(themeLabel(mode), style = MaterialTheme.typography.bodyLarge)
+                        Text(themeLabel(strings, mode), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
         confirmButton = {
-            SnapTextButton(text = "بستن", onClick = onDismiss)
+            SnapTextButton(text = strings.closePlain, onClick = onDismiss)
         },
     )
 }
 
 @Composable
 private fun FolderDialog(onDismiss: () -> Unit) {
+    val strings = LocalStrings.current
     val context = LocalContext.current
     val path = remember { DownloadEngine.downloadDir().absolutePath }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("پوشه دانلود") },
+        title = { Text(strings.downloadFolder) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
@@ -344,20 +357,19 @@ private fun FolderDialog(onDismiss: () -> Unit) {
                     )
                 }
                 Text(
-                    "فایل‌ها در Downloads/SnapForge ذخیره می‌شوند. صف دانلود به‌صورت متوالی پردازش می‌شود " +
-                        "و موارد باقی‌مانده پس از بستن و باز کردن دوباره برنامه ادامه پیدا می‌کنند.",
+strings.folderDialogBody,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            SnapTextButton(text = "بستن", onClick = onDismiss)
+            SnapTextButton(text = strings.closePlain, onClick = onDismiss)
         },
         dismissButton = {
             SnapTextButton(
-                text = "کپی مسیر",
-                onClick = { copyText(context, path, toast = "مسیر پوشه کپی شد.") },
+                text = strings.copyPath,
+                onClick = { copyText(context, strings, path, toast = strings.folderPathCopied) },
             )
         },
     )
@@ -369,27 +381,29 @@ private fun EngineDialog(
     onUpdate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("موتور دانلود (yt-dlp)") },
+        title = { Text(strings.engineLabel) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "نسخه: " + when {
-                        state.engineVersion.isNotBlank() -> faDigits(state.engineVersion)
-                        state.enginePreparing -> "در حال آماده‌سازی…"
-                        else -> "—"
-                    },
+                    strings.engineVersionLabel(
+                        when {
+                            state.engineVersion.isNotBlank() -> strings.digits(state.engineVersion)
+                            state.enginePreparing -> strings.preparingEllipsis
+                            else -> "—"
+                        }
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "جستجو، بررسی لینک و دانلود با yt-dlp و FFmpeg از طریق کتابخانه youtubedl-android " +
-                        "انجام می‌شود. به‌روزرسانی، نسخه پایدار yt-dlp را دریافت می‌کند.",
+strings.engineDialogBody,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 state.engineMessage?.let { message ->
-                    val isError = message.startsWith("به‌روزرسانی موتور ناموفق")
+                    val isError = message.startsWith(strings.engineUpdateFailed("").trimEnd(':', ' '))
                     Text(
                         message,
                         style = MaterialTheme.typography.bodySmall,
@@ -412,14 +426,14 @@ private fun EngineDialog(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("در حال به‌روزرسانی…")
+                    Text(strings.updatingEllipsis)
                 } else {
-                    Text("به‌روزرسانی موتور")
+                    Text(strings.updateEngine)
                 }
             }
         },
         dismissButton = {
-            SnapTextButton(text = "بستن", onClick = onDismiss)
+            SnapTextButton(text = strings.closePlain, onClick = onDismiss)
         },
     )
 }
@@ -430,33 +444,29 @@ private fun HistoryDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تاریخچه دانلود") },
+        title = { Text(strings.downloadHistory) },
         text = {
             Text(
-                if (count > 0) {
-                    "همه ${faNum(count)} مورد از تاریخچه دانلود پاک شود؟ " +
-                        "فایل‌های ذخیره‌شده روی حافظه حذف نمی‌شوند."
-                } else {
-                    "هنوز موردی در تاریخچه دانلود نیست."
-                }
+                if (count > 0) strings.clearHistoryBody(count) else strings.historyEmpty
             )
         },
         confirmButton = {
             if (count > 0) {
                 SnapTextButton(
-                    text = "پاک کردن",
+                    text = strings.clear,
                     onClick = onConfirm,
                     contentColor = MaterialTheme.colorScheme.error,
                 )
             } else {
-                SnapTextButton(text = "بستن", onClick = onDismiss)
+                SnapTextButton(text = strings.closePlain, onClick = onDismiss)
             }
         },
         dismissButton = {
             if (count > 0) {
-                SnapTextButton(text = "انصراف", onClick = onDismiss)
+                SnapTextButton(text = strings.cancel, onClick = onDismiss)
             }
         },
     )
@@ -464,49 +474,49 @@ private fun HistoryDialog(
 
 @Composable
 private fun AboutDialog(version: String, onDismiss: () -> Unit) {
+    val strings = LocalStrings.current
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("درباره SnapForge") },
+        title = { Text(strings.aboutSnapForge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "نسخه ${faDigits(version)} — دانلودر متن‌باز با Kotlin و Jetpack Compose.",
+                    strings.aboutVersion(version),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "جستجو در یوتیوب، یوتیوب موزیک، ساندکلاد و دیلی‌موشن، مرورگر داخلی برای " +
-                        "ورود به حساب و دانلود محتوای خصوصی، انتخاب فرمت دقیق و صف دانلود متوالی.",
+strings.aboutBody2,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "نشست مرورگر فقط روی همین دستگاه نگه داشته می‌شود و کوکی‌ها تنها برای yt-dlp استفاده می‌شوند.",
+                    strings.aboutBody3,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "موتور دانلود: yt-dlp و FFmpeg از طریق کتابخانه youtubedl-android (مجوز GPL-3.0).",
+                    strings.aboutBody4,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "این برنامه بازنویسی تمیز و مستقل است؛ هیچ کد یا منبعی از اپلیکیشن SnapTube در آن استفاده نشده است.",
+                    strings.aboutBody5,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "مجوز: GPL-3.0",
+                    strings.licenseLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            SnapTextButton(text = "بستن", onClick = onDismiss)
+            SnapTextButton(text = strings.closePlain, onClick = onDismiss)
         },
         dismissButton = {
-            SnapTextButton(text = "GitHub", onClick = { openUrl(context, REPO_URL) })
+            SnapTextButton(text = "GitHub", onClick = { openUrl(context, strings, REPO_URL) })
         },
     )
 }

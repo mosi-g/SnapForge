@@ -96,7 +96,9 @@ class HistoryStore(context: Context) {
                 }
             )
         }
-        prefs.edit().putString(KEY, arr.toString()).apply()
+        // commit(): history is written by the download service, possibly
+        // moments before the process is killed; the entry must not vanish.
+        prefs.edit().putString(KEY, arr.toString()).commit()
     }
 
     private companion object {

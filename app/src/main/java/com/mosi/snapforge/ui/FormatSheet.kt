@@ -50,10 +50,16 @@ import com.mosi.snapforge.engine.FormatSpec
 import com.yausername.youtubedl_android.mapper.VideoInfo
 import java.util.Locale
 
-private enum class FormatMediaType(val label: String, val key: String) {
-    VIDEO("ویدیو", "video"),
-    AUDIO("صدا", "audio"),
-    PICTURE("تصویر", "picture"),
+internal enum class FormatMediaType(val key: String) {
+    VIDEO("video"),
+    AUDIO("audio"),
+    PICTURE("picture"),
+}
+
+internal fun FormatMediaType.label(strings: SnapStrings): String = when (this) {
+    FormatMediaType.VIDEO -> strings.video
+    FormatMediaType.AUDIO -> strings.audio
+    FormatMediaType.PICTURE -> strings.picture
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +69,7 @@ fun FormatSheet(
     state: DownloadUiState,
     vm: MainViewModel,
 ) {
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val exact = remember(info) { FormatSpec.exactFormats(info) }
     val videoFormats = remember(exact) { exact.filter { it.kind != FormatKind.AUDIO_ONLY } }
@@ -101,11 +108,15 @@ fun FormatSheet(
         )
     }
     var customName by remember(info) { mutableStateOf<String?>(null) }
+    // Android 8/9: ask WRITE_EXTERNAL_STORAGE before enqueueing, since the
+    // download writes into public Downloads (no-op on Android 10+).
+    var storageDenied by remember(info) { mutableStateOf(false) }
+    val storageGate = rememberLegacyStorageGate { storageDenied = true }
     var showFileNameDialog by remember(info) { mutableStateOf(false) }
 
     val title = info.title?.takeIf { it.isNotBlank() }
         ?: info.fulltitle?.takeIf { it.isNotBlank() }
-        ?: "ویدیو"
+        ?: strings.video
     val fileNameDisplay = customName ?: FormatSpec.cleanFileName(title) ?: "video"
     val displayedFormats = when (mediaType) {
         FormatMediaType.VIDEO -> videoFormats
@@ -126,7 +137,7 @@ fun FormatSheet(
     val chosenSelection: DownloadSelection? = if (exact.isEmpty()) {
         val preset = DownloadFormat.fromKey(presetKey)
         DownloadSelection(
-            label = formatLabel(preset),
+            label = formatLabel(strings, preset),
             presetKey = preset.key,
             customFileName = customName,
             mediaType = presetMediaType(preset).key,
@@ -134,7 +145,7 @@ fun FormatSheet(
     } else {
         when (mediaType) {
             FormatMediaType.PICTURE -> DownloadSelection(
-                label = formatLabel(DownloadFormat.THUMBNAIL),
+                label = formatLabel(strings, DownloadFormat.THUMBNAIL),
                 presetKey = DownloadFormat.THUMBNAIL.key,
                 customFileName = customName,
                 mediaType = FormatMediaType.PICTURE.key,
@@ -142,7 +153,7 @@ fun FormatSheet(
             FormatMediaType.VIDEO -> videoFormats.firstOrNull { it.formatId == selectedVideoId }
                 ?.let { format ->
                     DownloadSelection(
-                        label = exactFormatLabel(format),
+                        label = exactFormatLabel(strings, format),
                         formatSelector = format.selector,
                         audioOnly = format.audioOnly,
                         mergeOutputFormat = format.mergeOutputFormat,
@@ -155,7 +166,7 @@ fun FormatSheet(
             FormatMediaType.AUDIO -> audioFormats.firstOrNull { it.formatId == selectedAudioId }
                 ?.let { format ->
                     DownloadSelection(
-                        label = exactFormatLabel(format),
+                        label = exactFormatLabel(strings, format),
                         formatSelector = format.selector,
                         audioOnly = format.audioOnly,
                         mergeOutputFormat = format.mergeOutputFormat,
@@ -178,7 +189,7 @@ fun FormatSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp),
         ) {
-            Text("دانلود", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(strings.tabDownload, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
 
             Row(
@@ -207,7 +218,7 @@ fun FormatSheet(
                     }
                     if (info.duration > 0) {
                         Text(
-                            "مدت: ${faDigits(durationLabel(info.duration))}",
+                            strings.durationText(durationLabel(info.duration)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -223,9 +234,9 @@ fun FormatSheet(
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("دانلود کل پلی‌لیست", style = MaterialTheme.typography.bodyMedium)
+                    Text(strings.downloadWholePlaylist, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "اگر لینک پلی‌لیست یا کانال باشد",
+                        strings.playlistHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -235,7 +246,7 @@ fun FormatSheet(
 
             if (exact.isNotEmpty()) {
                 Text(
-                    "دریافت به‌صورت",
+                    strings.getAs,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -246,8 +257,8 @@ fun FormatSheet(
                 ) {
                     MediaTypeCard(
                         icon = AppIcons.Video,
-                        title = FormatMediaType.VIDEO.label,
-                        desc = "${faNum(videoFormats.size)} فرمت",
+                        title = FormatMediaType.VIDEO.label(strings),
+                        desc = strings.formatsCount(videoFormats.size),
                         selected = mediaType == FormatMediaType.VIDEO,
                         enabled = videoFormats.isNotEmpty(),
                         onClick = { mediaType = FormatMediaType.VIDEO },
@@ -255,8 +266,8 @@ fun FormatSheet(
                     )
                     MediaTypeCard(
                         icon = AppIcons.Music,
-                        title = FormatMediaType.AUDIO.label,
-                        desc = "${faNum(audioFormats.size)} فرمت",
+                        title = FormatMediaType.AUDIO.label(strings),
+                        desc = strings.formatsCount(audioFormats.size),
                         selected = mediaType == FormatMediaType.AUDIO,
                         enabled = audioFormats.isNotEmpty(),
                         onClick = { mediaType = FormatMediaType.AUDIO },
@@ -264,8 +275,8 @@ fun FormatSheet(
                     )
                     MediaTypeCard(
                         icon = AppIcons.Image,
-                        title = FormatMediaType.PICTURE.label,
-                        desc = "کاور JPG",
+                        title = FormatMediaType.PICTURE.label(strings),
+                        desc = strings.coverJpg,
                         selected = mediaType == FormatMediaType.PICTURE,
                         enabled = true,
                         onClick = { mediaType = FormatMediaType.PICTURE },
@@ -285,12 +296,12 @@ fun FormatSheet(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                "دانلود تصویر کاور",
+                                strings.downloadCover,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "تصویر کاور ویدیو با کیفیت اصلی به صورت JPG در پوشه دانلود ذخیره می‌شود.",
+                                strings.downloadCoverBody,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -302,13 +313,13 @@ fun FormatSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "فرمت دقیق",
+                            strings.exactFormat,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "${faNum(displayedFormats.size)} گزینه",
+                            strings.optionsCount(displayedFormats.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -342,7 +353,7 @@ fun FormatSheet(
                         if (displayedFormats.isEmpty()) {
                             item {
                                 Text(
-                                    "فرمتی در این دسته وجود ندارد.",
+                                    strings.noFormatInCategory,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(12.dp),
@@ -362,13 +373,12 @@ fun FormatSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            "فهرست فرمت‌های آماده",
+                            strings.readyFormats,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "فهرست دقیق فرمت‌ها برای این لینک در دسترس نبود؛ یکی از گزینه‌های زیر را انتخاب کن. " +
-                                "اگر این محتوا DRM داشته باشد (فیلم پولی/اشتراکی)، هیچ‌کدام دانلود نمی‌شود و فقط پخش در سایت رسمی ممکن است.",
+                            strings.readyFormatsBody,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -380,13 +390,13 @@ fun FormatSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "کیفیت / فرمت",
+                        strings.qualityFormat,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        "${faNum(DownloadFormat.entries.size)} گزینه",
+                        strings.optionsCount(DownloadFormat.entries.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -430,7 +440,7 @@ fun FormatSheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "نام فایل",
+                            strings.fileName,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -456,7 +466,7 @@ fun FormatSheet(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "به خاطر بسپار",
+                    strings.remember,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -467,7 +477,12 @@ fun FormatSheet(
             }
             Spacer(Modifier.height(4.dp))
             Button(
-                onClick = { chosenSelection?.let(vm::enqueueSelection) },
+                onClick = {
+                    chosenSelection?.let { selection ->
+                        storageDenied = false
+                        storageGate { vm.enqueueSelection(selection) }
+                    }
+                },
                 enabled = chosenSelection != null,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -475,14 +490,22 @@ fun FormatSheet(
                 shape = RoundedCornerShape(14.dp),
             ) {
                 Text(
-                    if (chosenSizeBytes > 0L) "دانلود • ${formatBytes(chosenSizeBytes)}" else "دانلود",
+                    if (chosenSizeBytes > 0L) strings.downloadWithSize(formatBytes(strings, chosenSizeBytes)) else strings.tabDownload,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
             }
             Spacer(Modifier.height(6.dp))
+            if (storageDenied) {
+                Text(
+                    strings.storageDenied,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             Text(
-                "فایل در Downloads/SnapForge ذخیره می‌شود.",
+                strings.savedToDownloads,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -502,314 +525,3 @@ fun FormatSheet(
     }
 }
 
-private fun defaultVideoFormat(formats: List<ExactFormat>): ExactFormat? =
-    formats.firstOrNull {
-        it.kind == FormatKind.VIDEO_WITH_AUDIO && it.height in 1..1080 && it.ext == "mp4"
-    }
-        ?: formats.firstOrNull { it.kind == FormatKind.VIDEO_WITH_AUDIO && it.height in 1..1080 }
-        ?: formats.firstOrNull { it.height in 1..1080 }
-        ?: formats.firstOrNull()
-
-private fun defaultAudioFormat(formats: List<ExactFormat>): ExactFormat? = formats.firstOrNull()
-
-private fun presetMediaType(preset: DownloadFormat): FormatMediaType = when (preset) {
-    DownloadFormat.THUMBNAIL -> FormatMediaType.PICTURE
-    DownloadFormat.AUDIO_MP3, DownloadFormat.AUDIO_M4A, DownloadFormat.AUDIO_OPUS ->
-        FormatMediaType.AUDIO
-    else -> FormatMediaType.VIDEO
-}
-
-@Composable
-private fun MediaTypeCard(
-    icon: ImageVector,
-    title: String,
-    desc: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val contentColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
-        color = when {
-            !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            selected -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        },
-        contentColor = contentColor,
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (selected) AppIcons.CheckCircle else AppIcons.RadioUnchecked,
-                    contentDescription = null,
-                    tint = if (selected) contentColor else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Text(
-                desc,
-                style = MaterialTheme.typography.labelSmall,
-                color = contentColor.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FormatRow(
-    format: ExactFormat,
-    durationSeconds: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurface
-    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(container)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                    else MaterialTheme.colorScheme.surfaceVariant
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                if (format.kind == FormatKind.AUDIO_ONLY) AppIcons.Music else AppIcons.Video,
-                contentDescription = null,
-                tint = content.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    exactFormatTitle(format),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = content,
-                    maxLines = 1,
-                )
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = if (selected) content.copy(alpha = 0.12f)
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = content,
-                ) {
-                    Text(
-                        format.ext.uppercase(Locale.US),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                    )
-                }
-            }
-            Text(
-                exactFormatInfo(format),
-                style = MaterialTheme.typography.bodySmall,
-                color = content.copy(alpha = 0.72f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (selected) content.copy(alpha = 0.10f)
-                else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = content,
-            ) {
-                Text(
-                    formatSizeLabel(format, durationSeconds),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                )
-            }
-            Icon(
-                if (selected) AppIcons.CheckCircle else AppIcons.RadioUnchecked,
-                contentDescription = null,
-                tint = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-private fun presetDescription(preset: DownloadFormat): String = when (preset) {
-    DownloadFormat.VIDEO_1080 -> "بهترین ویدیو تا کیفیت 1080p"
-    DownloadFormat.VIDEO_720 -> "ویدیو تا کیفیت 720p"
-    DownloadFormat.VIDEO_480 -> "ویدیو تا کیفیت 480p"
-    DownloadFormat.AUDIO_MP3 -> "استخراج صدا با تبدیل به MP3"
-    DownloadFormat.AUDIO_M4A -> "استخراج صدا با تبدیل به M4A"
-    DownloadFormat.AUDIO_OPUS -> "استخراج صدا با تبدیل به OPUS"
-    DownloadFormat.BEST -> "بهترین کیفیت موجود سایت"
-    DownloadFormat.SMALLEST -> "کم‌حجم‌ترین گزینه موجود"
-    DownloadFormat.SUBTITLES -> "دانلود فقط زیرنویس (SRT)"
-    DownloadFormat.THUMBNAIL -> "دانلود تصویر کاور به صورت JPG"
-}
-
-@Composable
-private fun PresetRow(
-    preset: DownloadFormat,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurface
-    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    val icon = when (preset) {
-        DownloadFormat.AUDIO_MP3, DownloadFormat.AUDIO_M4A, DownloadFormat.AUDIO_OPUS ->
-            AppIcons.Music
-        DownloadFormat.THUMBNAIL -> AppIcons.Image
-        DownloadFormat.SUBTITLES -> AppIcons.DownloadTray
-        else -> AppIcons.Video
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(container)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                    else MaterialTheme.colorScheme.surfaceVariant
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = content.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                formatLabel(preset),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = content,
-                maxLines = 1,
-            )
-            Text(
-                presetDescription(preset),
-                style = MaterialTheme.typography.bodySmall,
-                color = content.copy(alpha = 0.72f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            if (selected) AppIcons.CheckCircle else AppIcons.RadioUnchecked,
-            contentDescription = null,
-            tint = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-@Composable
-private fun FileNameDialog(
-    initial: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var draft by remember(initial) { mutableStateOf(initial) }
-    var error by remember(initial) { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("نام فایل") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = {
-                        draft = it
-                        error = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    isError = error,
-                    placeholder = { Text("نام فایل را وارد کن") },
-                )
-                if (error) {
-                    Text(
-                        "نام فایل نمی‌تواند خالی باشد.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            SnapTextButton(
-                text = "ذخیره",
-                onClick = {
-                    if (draft.trim().isEmpty()) error = true else onConfirm(draft)
-                },
-            )
-        },
-        dismissButton = {
-            SnapTextButton(text = "انصراف", onClick = onDismiss)
-        },
-    )
-}
