@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +56,7 @@ private enum class FormatMediaType(val label: String, val key: String) {
     PICTURE("تصویر", "picture"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormatSheet(
     info: VideoInfo,
@@ -151,6 +149,7 @@ fun FormatSheet(
                         customFileName = customName,
                         mediaType = FormatMediaType.VIDEO.key,
                         formatId = format.formatId,
+                        allowUnplayable = state.infoAllowUnplayable,
                     )
                 }
             FormatMediaType.AUDIO -> audioFormats.firstOrNull { it.formatId == selectedAudioId }
@@ -163,6 +162,7 @@ fun FormatSheet(
                         customFileName = customName,
                         mediaType = FormatMediaType.AUDIO.key,
                         formatId = format.formatId,
+                        allowUnplayable = state.infoAllowUnplayable,
                     )
                 }
         }
@@ -352,19 +352,54 @@ fun FormatSheet(
                     }
                 }
             } else {
-                Text(
-                    "کیفیت / فرمت",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    DownloadFormat.entries.forEach { preset ->
-                        SnapChip(
-                            label = formatLabel(preset),
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            "فهرست فرمت‌های آماده",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "فهرست دقیق فرمت‌ها برای این لینک در دسترس نبود؛ یکی از گزینه‌های زیر را انتخاب کن.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "کیفیت / فرمت",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${faNum(DownloadFormat.entries.size)} گزینه",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 250.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(DownloadFormat.entries, key = { it.key }) { preset ->
+                        PresetRow(
+                            preset = preset,
                             selected = presetKey == preset.key,
                             onClick = { presetKey = preset.key },
                         )
@@ -644,6 +679,90 @@ private fun FormatRow(
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+}
+
+private fun presetDescription(preset: DownloadFormat): String = when (preset) {
+    DownloadFormat.VIDEO_1080 -> "بهترین ویدیو تا کیفیت 1080p"
+    DownloadFormat.VIDEO_720 -> "ویدیو تا کیفیت 720p"
+    DownloadFormat.VIDEO_480 -> "ویدیو تا کیفیت 480p"
+    DownloadFormat.AUDIO_MP3 -> "استخراج صدا با تبدیل به MP3"
+    DownloadFormat.AUDIO_M4A -> "استخراج صدا با تبدیل به M4A"
+    DownloadFormat.AUDIO_OPUS -> "استخراج صدا با تبدیل به OPUS"
+    DownloadFormat.BEST -> "بهترین کیفیت موجود سایت"
+    DownloadFormat.SMALLEST -> "کم‌حجم‌ترین گزینه موجود"
+    DownloadFormat.SUBTITLES -> "دانلود فقط زیرنویس (SRT)"
+    DownloadFormat.THUMBNAIL -> "دانلود تصویر کاور به صورت JPG"
+}
+
+@Composable
+private fun PresetRow(
+    preset: DownloadFormat,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+    else MaterialTheme.colorScheme.onSurface
+    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val icon = when (preset) {
+        DownloadFormat.AUDIO_MP3, DownloadFormat.AUDIO_M4A, DownloadFormat.AUDIO_OPUS ->
+            AppIcons.Music
+        DownloadFormat.THUMBNAIL -> AppIcons.Image
+        DownloadFormat.SUBTITLES -> AppIcons.DownloadTray
+        else -> AppIcons.Video
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(container)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                    else MaterialTheme.colorScheme.surfaceVariant
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = content.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                formatLabel(preset),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = content,
+                maxLines = 1,
+            )
+            Text(
+                presetDescription(preset),
+                style = MaterialTheme.typography.bodySmall,
+                color = content.copy(alpha = 0.72f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            if (selected) AppIcons.CheckCircle else AppIcons.RadioUnchecked,
+            contentDescription = null,
+            tint = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

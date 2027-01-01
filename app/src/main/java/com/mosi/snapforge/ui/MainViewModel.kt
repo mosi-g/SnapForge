@@ -45,6 +45,7 @@ data class DownloadUiState(
     val loadingResultId: String? = null,
     val info: VideoInfo? = null,
     val infoUrl: String? = null,
+    val infoAllowUnplayable: Boolean = false,
     val fetchingInfo: Boolean = false,
     val playlist: Boolean = false,
     val queue: List<QueueItem> = emptyList(),
@@ -351,15 +352,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     statusMessage = null,
                     info = null,
                     infoUrl = null,
+                    infoAllowUnplayable = false,
                 )
             }
             try {
                 DownloadEngine.ensureReady(appContext)
-                val request = YoutubeDLRequest(sanitized)
-                // Preview a single video even when playlist download is enabled.
-                request.addOption("--no-playlist")
-                cookiePath(listOf(sanitized))?.let { request.addOption("--cookies", it) }
-                val info = YoutubeDL.getInstance().getInfo(request)
+                val cookies = cookiePath(listOf(sanitized))
+                fun request(allowUnplayable: Boolean): YoutubeDLRequest =
+                    YoutubeDLRequest(sanitized).apply {
+                        // Preview a single video even when playlist download is enabled.
+                        addOption("--no-playlist")
+                        // Still return metadata and available formats when the
+                        // default format selector cannot pick a stream.
+                        addOption("--ignore-no-formats-error")
+                        if (allowUnplayable) addOption("--allow-unplayable-formats")
+                        cookies?.let { addOption("--cookies", it) }
+                    }
+
+                var resolvedInfo: VideoInfo? = null
+                var allowUnplayable = false
+                var firstError: Exception? = null
+                try {
+                    val normal = YoutubeDL.getInstance().getInfo(request(false))
+                    resolvedInfo = normal
+                    if (FormatSpec.exactFormats(normal).isEmpty()) {
+                        val fallback = runCatching {
+                            YoutubeDL.getInstance().getInfo(request(true))
+                        }.getOrNull()
+                        if (fallback != null && FormatSpec.exactFormats(fallback).isNotEmpty()) {
+                            resolvedInfo = fallback
+                            allowUnplayable = true
+                        }
+                    }
+                } catch (e: Exception) {
+                    firstError = e
+                    val fallback = runCatching {
+                        YoutubeDL.getInstance().getInfo(request(true))
+                    }.getOrNull()
+                    if (fallback != null) {
+                        resolvedInfo = fallback
+                        allowUnplayable = FormatSpec.exactFormats(fallback).isNotEmpty()
+                    }
+                }
+                val info = resolvedInfo ?: throw (firstError ?: IllegalStateException("Failed to fetch video information"))
                 val version = DownloadEngine.versionName(appContext)
                 _uiState.update {
                     it.copy(
@@ -367,6 +402,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         loadingResultId = null,
                         info = info,
                         infoUrl = sanitized,
+                        infoAllowUnplayable = allowUnplayable,
                         engineReady = true,
                         enginePreparing = false,
                         engineVersion = version,
@@ -385,7 +421,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeFormatSheet() {
-        _uiState.update { it.copy(info = null, infoUrl = null) }
+        _uiState.update { it.copy(info = null, infoUrl = null, infoAllowUnplayable = false) }
     }
 
     fun onPlaylistToggle(value: Boolean) {
@@ -586,6 +622,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             selector = selection.formatSelector,
             audioOnly = selection.audioOnly,
             mergeOutputFormat = selection.mergeOutputFormat,
+            allowUnplayable = selection.allowUnplayable,
             customFileName = selection.customFileName,
             playlist = state.playlist,
         )
@@ -615,6 +652,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 info = null,
                 infoUrl = null,
+                infoAllowUnplayable = false,
                 statusMessage = "به صف دانلود اضافه شد: ${selection.label}",
                 error = null,
                 lastMediaType = rememberedMedia,
@@ -721,6 +759,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 formatSelector = active.selector,
                 audioOnly = active.audioOnly,
                 mergeOutputFormat = active.mergeOutputFormat,
+                allowUnplayable = active.allowUnplayable,
             )
             val request = YoutubeDLRequest(active.url)
             FormatSpec.optionsForSelection(selection, template, active.playlist)
@@ -872,7 +911,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.filter { it.isNotEmpty() }
             ?.toList()
             .orEmpty()
-        return (lines.lastOrNull() ?: e.javaClass.simpleName).take(400)
+        val message = (lines.lastOrNull() ?: e.javaClass.simpleName).take(400)
+        return when {
+            message.contains("Requested format is not available", ignoreCase = true) ->
+                "فرمت انتخاب‌شده در دسترس نیست؛ لطفاً از فهرست فرمت‌ها گزینه دیگری انتخاب کن یا موتور دانلود را به‌روز کن."
+            message.contains("No video formats found", ignoreCase = true) ->
+                "فرمت قابل دانلودی برای این لینک پیدا نشد."
+            else -> message
+        }
     }
 
     override fun onCleared() {

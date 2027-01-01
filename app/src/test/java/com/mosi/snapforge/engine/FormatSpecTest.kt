@@ -64,6 +64,29 @@ class FormatSpecTest {
         assertEquals("137+bestaudio/137", optionValue(opts, "-f"))
         assertEquals("mp4", optionValue(opts, "--merge-output-format"))
         assertTrue(hasFlag(opts, "--no-playlist"))
+        assertFalse(hasFlag(opts, "--allow-unplayable-formats"))
+    }
+
+    @Test
+    fun fallbackFormatSelectionAllowsUnplayableFormats() {
+        val selection = DownloadSelection(
+            label = "1080p • mp4",
+            formatSelector = "137+bestaudio/137",
+            mergeOutputFormat = "mp4",
+            allowUnplayable = true,
+        )
+        val opts = FormatSpec.optionsForSelection(selection, template, playlist = false)
+        assertEquals("137+bestaudio/137", optionValue(opts, "-f"))
+        assertTrue(hasFlag(opts, "--allow-unplayable-formats"))
+
+        val preset = DownloadSelection(
+            label = "ویدیو 720p",
+            presetKey = "video_720",
+            allowUnplayable = true,
+        )
+        val presetOpts = FormatSpec.optionsForSelection(preset, template, playlist = false)
+        assertTrue(hasFlag(presetOpts, "--allow-unplayable-formats"))
+        assertTrue(optionValue(presetOpts, "-f").orEmpty().contains("height<=720"))
     }
 
     @Test

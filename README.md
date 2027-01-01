@@ -46,10 +46,18 @@ save it to `Downloads/SnapForge`.
   FPS, container badge, codecs, MB/GB size pill and selected check; edit
   file name dialog (sanitized and escaped for yt-dlp); playlist switch;
   and a persisted **Remember my choice** switch for the last media
-  type/format. Falls back to quick presets (including Thumbnail JPG) when a
-  site exposes no format list. Audio-only, video-only (merged with best
-  audio) and video+audio formats are supported; Picture downloads the cover
-  image as JPG.
+  type/format. Link preview uses `--ignore-no-formats-error` and retries
+  once with `--allow-unplayable-formats` when needed, so links that trigger
+  yt-dlp's "Requested format is not available" error still open the format
+  list instead of failing. When a site exposes no concrete formats, the
+  sheet shows a ready-format list (Video 1080p/720p/480p, Audio
+  MP3/M4A/OPUS, best, smallest, subtitles, cover JPG). Audio-only,
+  video-only (merged with best audio) and video+audio formats are
+  supported; Picture downloads the cover image as JPG.
+- **Bundled yt-dlp 2026.12.12**: the official yt-dlp release is pinned in
+  `app/src/main/res/raw/ytdlp` and installed into private app storage on
+  launch, refreshing older extracted engines while preserving a newer
+  version fetched from Settings.
 - Download presets as quick fallbacks: 1080p/720p/480p video, MP3/M4A/OPUS
   audio, best quality, smallest file, subtitles only (SRT, English/Persian)
   and cover image (JPG).
@@ -91,7 +99,9 @@ save it to `Downloads/SnapForge`.
 - `engine/SearchEngine` — yt-dlp flat-playlist searches for the site
   tabs, channel listings, optional cookie file support, and JSON parsing.
 - `engine/DownloadEngine` — idempotent initialization of the bundled
-  Python/yt-dlp/FFmpeg payloads, engine version and updates.
+  Python/yt-dlp/FFmpeg payloads, pinned yt-dlp 2026.12.12 installer,
+  engine version and updates; `engine/EngineSupport` — pure release-tag
+  comparison (unit-tested on the JVM).
 - `engine/BrowserSupport` — pure URL-bar normalization, Netscape cookie
   formatting, cookie-domain collapsing and YouTube-login detection
   (unit-tested on the JVM); `engine/CookieStore` — exports the WebView
@@ -136,6 +146,8 @@ GPL-3.0. See `LICENSE`. Third-party components:
 
 - [youtubedl-android](https://github.com/yausername/youtubedl-android) — GPL-3.0
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense
+  (bundled release `2026.12.12`, SHA-256
+  `64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf`)
 - [FFmpeg](https://ffmpeg.org/) — LGPL/GPL (bundled by youtubedl-android)
 - [QuickJS](https://bellard.org/quickjs/) — MIT (bundled by youtubedl-android)
 
@@ -151,7 +163,11 @@ yt-dlp استفاده می‌شوند. در پنجره انتخاب فرمت، �
 نوع رسانه (ویدیو، صدا یا تصویر کاور JPG) را انتخاب کنید، فرمت دقیق
 (رزولوشن، کدک، حجم به مگابایت/گیگابایت و شناسه فرمت) یا یکی از
 پیش‌تنظیم‌ها را برگزینید، در صورت نیاز نام فایل را ویرایش کنید و با کلید
-«به خاطر بسپار» انتخاب خود را برای دفعات بعد نگه دارید. تب «کتابخانه»
+«به خاطر بسپار» انتخاب خود را برای دفعات بعد نگه دارید. اگر yt-dlp خطای
+«Requested format is not available» بدهد، برنامه به‌جای نمایش خطا فهرست
+فرمت‌های موجود را باز می‌کند و در نبود فرمت دقیق، فهرست کیفیت‌های آماده را
+نشان می‌دهد. نسخه yt-dlp همراه برنامه به `2026.12.12` به‌روز شده و در
+صورت نیاز به‌طور خودکار جایگزین می‌شود. تب «کتابخانه»
 بخش‌های در حال دانلود و دانلودشده‌ها را با پیشرفت، لغو، تلاش دوباره،
 جستجو، فیلتر نوع فایل، حذف تاریخچه، باز کردن و اشتراک‌گذاری فایل نشان
 می‌دهد. تنظیمات شامل پوسته، مرورگر داخلی، پوشه دانلود، به‌روزرسانی موتور

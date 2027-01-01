@@ -63,6 +63,7 @@ data class DownloadSelection(
     val customFileName: String? = null,
     val mediaType: String? = null,
     val formatId: String? = null,
+    val allowUnplayable: Boolean = false,
 )
 
 /**
@@ -122,12 +123,15 @@ object FormatSpec {
         playlist: Boolean,
     ): List<FormatOption> {
         selection.presetKey?.takeIf { it.isNotBlank() }?.let { key ->
-            return options(DownloadFormat.fromKey(key), outputTemplate, playlist)
+            val presetOpts = options(DownloadFormat.fromKey(key), outputTemplate, playlist).toMutableList()
+            if (selection.allowUnplayable) presetOpts += FormatOption("--allow-unplayable-formats")
+            return presetOpts
         }
 
         val opts = baseOptions(outputTemplate, playlist)
         val selector = selection.formatSelector?.takeIf { it.isNotBlank() } ?: "best"
         opts += FormatOption("-f", selector)
+        if (selection.allowUnplayable) opts += FormatOption("--allow-unplayable-formats")
         if (!selection.audioOnly) {
             selection.mergeOutputFormat?.takeIf { it.isNotBlank() }?.let { merge ->
                 opts += FormatOption("--merge-output-format", merge)
